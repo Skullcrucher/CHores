@@ -11,18 +11,18 @@
 
   // Tout ce qui vient d'ailleurs (base, code collé) passe par ces deux filtres.
   function cleanSeason(s) {
-    if (!s || typeof s !== 'object' || s.v !== 3) return null;
+    if (!s || typeof s !== 'object' || s.v !== 4) return null;
     const total = Math.round(Number(s.total)), start = String(s.start || '');
     if (!(total >= 5 && total <= 14) || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !s.seed) return null;
-    return { v: 3, level: ['apprenti', 'confirme', 'expert'].includes(s.level) ? s.level : 'confirme', name: text(s.name, 40) || 'Saison', seed: text(s.seed, 40), total, start, weekends: !!s.weekends, pace: s.pace === 'libre' ? 'libre' : 'jour' };
+    return { v: 4, level: ['apprenti', 'confirme', 'expert'].includes(s.level) ? s.level : 'confirme', name: text(s.name, 40) || 'Saison', seed: text(s.seed, 40), total, start, weekends: !!s.weekends, pace: s.pace === 'libre' ? 'libre' : 'jour' };
   }
   function cleanTurn(t) {
     t = t && typeof t === 'object' ? t : {};
-    const actions = (Array.isArray(t.actions) ? t.actions : []).slice(0, 10).filter(a => a && typeof a === 'object').map(a => {
+    const actions = (Array.isArray(t.actions) ? t.actions : []).slice(0, 14).filter(a => a && typeof a === 'object').map(a => {
       const o = { t: text(a.t, 5) };
       if ('k' in a) o.k = text(a.k, 12);
       if ('at' in a) o.at = int(a.at);
-      for (const n of ['d', 'f', 'v', 'm', 'y']) if (n in a) o[n] = int(a[n]);
+      for (const n of ['d', 'f', 'v', 'm', 'y', 'cap', 'b']) if (n in a) o[n] = int(a[n]);
       if (Array.isArray(a.p)) o.p = a.p.slice(0, 60).map(int);
       return o;
     });
@@ -41,10 +41,10 @@
     };
   }
 
-  const PRE = 'EAU3.';
+  const PRE = 'EAU4.';
   const encode = o => PRE + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   function decode(code) {
-    const m = String(code).replace(/\s+/g, '').match(/EAU3\.([\w-]+)/); if (!m) return null;
+    const m = String(code).replace(/\s+/g, '').match(/EAU4\.([\w-]+)/); if (!m) return null;
     try {
       const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
       const season = cleanSeason(o.season); return season ? { season, team: o.team ? cleanTeam(String(o.team.id), o.team) : null } : null;
@@ -54,8 +54,8 @@
   // ---------- Sur cet appareil ----------
   function localStore() {
     let cb = () => {};
-    const read = () => { const d = ls.get('season3', null) || {}; const teams = {}; for (const [k, t] of Object.entries(d.teams || {})) { const c = cleanTeam(k, t); if (c) teams[k] = c; } return { season: cleanSeason(d.season), teams }; };
-    const write = d => { ls.set('season3', d); cb(read()); };
+    const read = () => { const d = ls.get('season4', null) || {}; const teams = {}; for (const [k, t] of Object.entries(d.teams || {})) { const c = cleanTeam(k, t); if (c) teams[k] = c; } return { season: cleanSeason(d.season), teams }; };
+    const write = d => { ls.set('season4', d); cb(read()); };
     return {
       kind: 'local',
       watch(f) { cb = f; f(read()); },

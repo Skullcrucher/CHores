@@ -33,7 +33,7 @@ dt{font-size:13px}.status dd{font-size:23px;font-weight:700}
 .pick{cursor:pointer}.pick polygon{fill:#ffd45c;fill-opacity:.62;stroke:#fff;stroke-width:2}.pick:hover polygon,.pick:focus polygon{fill-opacity:.95}.pick:focus{outline:none}.pick:focus polygon{stroke:var(--night);stroke-width:3}
 .flow{stroke-dasharray:3 9;animation:f 1.1s linear infinite}@keyframes f{to{stroke-dashoffset:-12}}
 @media(prefers-reduced-motion:reduce){.flow{animation:none}}
-#tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:6px}
+#tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:6px}
 #tools button{background:var(--paper);display:grid;justify-items:center;gap:2px;padding:8px 4px;font-size:14px;line-height:1.2;box-shadow:0 3px 0 var(--night)}
 #tools small{font-weight:600;color:var(--soft);font-size:13px}
 #tools svg{width:30px;height:30px}#tools button[aria-pressed=true]{background:var(--sun)}
@@ -107,3 +107,9 @@ table{border-collapse:collapse;width:100%}td{padding:6px 4px;border-top:1px soli
 @media(max-width:760px){#gauges{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .whobox{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#again{min-height:36px;padding:4px 14px;font-size:14px;background:var(--deep);color:#fff}
 #again[hidden]{display:none}
+.q{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:800;font-size:14px;line-height:1}.q.none{background:var(--soft)}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px 7px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:15px}.chain>span{display:inline-flex;align-items:center;gap:6px}.chain i{font-style:normal;color:var(--soft)}
+.step.cap{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:5px}.step.cap button{width:auto;font-size:14px;padding:0 8px}.step.cap .big{font-size:20px;line-height:1.1}.step.cap small{display:block;font-size:12px;font-weight:600}
+#panel .src{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}#panel .src .small{margin-inline-start:auto}#panel .src .bar,#panel .src .seg{flex:1 0 100%}#panel .src .bar{height:8px}
+@media(max-width:600px){#tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.seg:has([data-pf]),.seg:has([data-upf]:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))!important}
