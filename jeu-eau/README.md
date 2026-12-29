@@ -35,6 +35,7 @@ Pas de mot de passe par équipe : le jeu repose sur la confiance entre participa
 - **Conduites** : DN125, 200, 300, 400, de 170 à 520 € par mètre posé, plus le relief, la rivière et les zones humides. Un tronçon = 2 km.
 - **Qualité** : l'eau brute (A à E) se dégrade, vite près des cultures. Une filière insuffisante livre une eau non conforme.
 - **Été** : quatre mois de pointe, moins d'eau en rivière.
+- **Réservoirs** : un réservoir couvre trois fois son volume en besoin quotidien, pour les communes à 8 km de conduite au plus et 60 m plus hautes que lui au plus. Le besoin non couvert exige 35 % de débit en plus (heure de pointe). Pendant une panne, une rupture ou une crue, il tient 70 % du besoin couvert.
 - **Nappes** : trois stocks partagés. Au-delà de la recharge le niveau baisse ; sous 60 % les forages perdent du débit.
 - **Communes** : chacune a son adhésion et son prix toléré. Sous 12, elle quitte le syndicat trois ans.
 - **Finances** : compte d'exploitation, emprunts sur 10 à 30 ans refusés au-delà de 12 ans de désendettement, aides de l'Agence de l'eau sous conditions.

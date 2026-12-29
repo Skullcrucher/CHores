@@ -46,7 +46,7 @@ test('un goulot limite la commune ; élargir la conduite le lève', () => {
 });
 test('conservation de l’eau et capacités respectées', () => {
   for (const b in E.BOTS) { const s = SE('c'), { state } = E.play(s, bot(s, b)), f = E.flow(state);
-    let q = 0; for (const [o, v] of f.used) { q += v; assert.ok(v <= E.capacity(state, o) + 1e-6); }
+    let q = 0; for (const v of f.vol.values()) q += v; for (const [o, v] of f.used) { assert.ok(v <= E.capacity(state, o) + 1e-6); }
     assert.ok(Math.abs(q * state.rend / 100 - f.delivered) < 20 + q * .005); for (const [k, v] of f.load) assert.ok(v <= E.SIZES[state.pipes.get(k)].cap + 1e-6); }
 });
 test('l’été tend le réseau', () => { const y = E.evaluate(rich()); assert.ok(y.summer.served.montrive < y.winter.served.montrive); });
@@ -104,4 +104,12 @@ test('la crise reste en attente jusqu’à la riposte', () => {
 });
 test('dix jours ouvrés tiennent en deux semaines', () => {
   const s = SE('d'); assert.equal(S.dateOf(s, 9).getDate(), 15); assert.equal(S.opened(s, new Date(2027, 0, 3)), 0); assert.equal(S.opened(s, new Date(2027, 0, 10)), 5); assert.equal(S.opened(s, new Date(2027, 5, 1)), 10);
+});
+test('réservoir : portée, altitude, pointe et panne', () => {
+  const s = rich(), none = { ...s, tanks: [] }, c = E.cover(s); assert.ok(c.montrive > .8 && c.sablon === 0); assert.equal(E.cover(none).montrive, 0);
+  assert.ok(E.evaluate(s).summer.served.montrive > E.evaluate(none).summer.served.montrive + .1);
+  assert.ok(E.evaluate(s, 'rupture').crisis.share > .2); assert.equal(E.evaluate(none, 'rupture').crisis.share, 0);
+  const h = at('hautcombe'), low = [...E.TERRAIN].findIndex((x, i) => E.dist(i, h) <= 4 && E.ALT[i] + 1 < E.ALT[h] && !'MRL'.includes(x) && !E.townAt[i]), t = rich(), p = E.route(low, i => i === h, () => 1);
+  assert.ok(p.length <= 5); for (let n = 1; n < p.length; n++) t.pipes.set(E.edgeKey(p[n - 1], p[n]), 1);
+  t.tanks = [{ at: low, v: 3 }]; assert.equal(E.cover(t).hautcombe, 0); t.tanks = [{ at: p.at(-2), v: 3 }]; assert.equal(E.cover(t).hautcombe, 1);
 });

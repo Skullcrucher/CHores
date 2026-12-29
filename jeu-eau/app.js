@@ -131,7 +131,7 @@
   function targets() {
     if (!canPlay()) return [];
     if (tool === 'src') return order.filter(i => E.siteOk(kind, i) && !cur.sources.some(s => s.at === i) && !cur.tanks.some(t => t.at === i)).map(i => [i, E.grade(E.rawQuality(kind, i, cur.bio ? 0 : cur.year))]);
-    if (tool === 'res') return order.filter(i => E.onNetwork(cur, i) && !wet(i) && !E.townAt[i] && !cur.sources.some(s => s.at === i) && !cur.tanks.some(t => t.at === i)).map(i => [i, E.ALT[i] * 60 + ' m']);
+    if (tool === 'res') return order.filter(i => E.onNetwork(cur, i) && !wet(i) && !E.townAt[i] && !cur.sources.some(s => s.at === i) && !cur.tanks.some(t => t.at === i)).map(i => [i, '+' + nf(tankGain(i).total, 0)]);
     if (tool === 'prot') return cur.sources.filter(s => !s.prot && s.f).map(s => [s.at, '']);
     if (tool === 'pipe') {
       const net = E.components(cur.pipes);
@@ -179,6 +179,12 @@
     return cur.tanks.some(t => t.at === i) ? 'Réservoir' : TNAME[E.TERRAIN[i]];
   }
   const cents = v => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Besoin quotidien qu'un nouveau réservoir couvrirait, commune par commune.
+  function tankGain(at) {
+    const now = E.cover(cur), then = E.cover({ ...cur, tanks: [...cur.tanks, { at, v: tank }] });
+    const towns = E.TOWNS.map(t => ({ t, from: now[t.id], to: then[t.id], q: (then[t.id] - now[t.id]) * E.need(t, cur) })).filter(x => x.q > 1);
+    return { towns, total: towns.reduce((s, x) => s + x.q, 0) };
+  }
   function drawInspector() {
     const el = $('#inspector'), play = canPlay(); let h = '';
     const go = (a, label) => { const v = E.check(cur, a); return `${v.gross > 0 ? `<p class="small">Coût ${eur(v.gross)}${v.aid ? `, aide de l’Agence de l’eau ${eur(v.aid)}` : E.aidOk(cur) ? '' : '. Aucune aide : il faut un prix d’au moins 1,80 €/m³ et 0,6 % de renouvellement'}.</p>` : ''}${v.error ? `<p class="warn">${v.error}</p>` : `<button class="go" data-do='${JSON.stringify(a)}'>${label} : ${eur(v.cost)}</button>`}`; };
@@ -202,7 +208,8 @@
           `${o.why} ${o.km} km de travaux, ${o.climb} m de dénivelé. ${o.river ? 'Franchit la rivière : coupée en cas de crue. ' : ''}${o.wet ? 'Abîme une zone humide. ' : ''}`)).join('')}</div>${go({ t: 'pipe', p: opts[pickRoute].path, d: size }, 'Lancer les travaux')}` : '<p class="warn">Rien à construire à ce diamètre : choisissez plus gros.</p>';
       }
     } else if (tool === 'res') {
-      h = `<h2>Réservoir</h2>${seg('tank', E.TANKS, tank)}<p>Il fournit 60 % de son volume chaque jour de crise et écrête les pointes d’été. Touchez une case de conduite surlignée.</p>`;
+      h = `<h2>Réservoir</h2>${seg('tank', E.TANKS, tank)}<p>Il se remplit la nuit et sert les communes à l’heure de pointe. Sans lui, vos captages et vos conduites doivent fournir <b>35 % de débit en plus</b>. Pendant une panne, une rupture ou une crue, il tient 70 % du besoin couvert.</p><p class="small">Il couvre ${nf(E.TANKS[tank].vol * E.TURN, 0)} m³/jour de besoin, pour les communes à 8 km de conduite au plus et 60 m plus hautes que lui au plus. Les chiffres de la carte donnent le besoin nouvellement couvert.</p>`;
+      if (sel !== null && E.onNetwork(cur, sel)) { const g = tankGain(sel); h += g.towns.length ? `<dl class="facts">${g.towns.map(x => `<dt>${x.t.name}</dt><dd>couverte de ${pct(x.from)} à ${pct(x.to)}</dd>`).join('')}</dl>` : '<p class="warn">Aucune commune à couvrir d’ici : trop loin, trop haute ou déjà couverte.</p>'; }
       if (sel !== null && E.onNetwork(cur, sel)) h += go({ t: 'res', at: sel, v: tank }, 'Construire');
     } else if (tool === 'prot') {
       h = '<h2>Protéger un captage</h2><p>Périmètre de protection et contrats avec les agriculteurs, puis 15 k€ par an. L’eau brute cesse de se dégrader et les pesticides ne ferment plus le captage.</p>';
@@ -212,7 +219,7 @@
     } else if (sel !== null) {
       const i = sel, t = E.townAt[i], s = cur.sources.find(s => s.at === i), v = cur.tanks.find(t => t.at === i), ev = E.evaluate(cur), comp = E.components(cur.pipes);
       h = `<h2>${placeName(i)}</h2><dl class="facts">`;
-      if (t) h += `<dt>Type</dt><dd>${t.kind}, ${nf(t.pop)} habitants</dd><dt>Besoin</dt><dd>${nf(E.need(t, cur), 0)} m³/jour, ${nf(E.need(t, cur) * t.ete, 0)} l’été</dd><dt>Servie</dt><dd>${pct(ev.winter.served[t.id])} l’hiver, ${pct(ev.summer.served[t.id])} l’été</dd><dt>Prix toléré</dt><dd>${cents(t.max)} €/m³</dd><dt>Adhésion</dt><dd>${Math.round(cur.mood[t.id])}${cur.gone[t.id] > cur.year ? `, a quitté le syndicat jusqu’à l’an ${cur.gone[t.id] + 1}` : ''}</dd>`;
+      if (t) h += `<dt>Type</dt><dd>${t.kind}, ${nf(t.pop)} habitants</dd><dt>Besoin</dt><dd>${nf(E.need(t, cur), 0)} m³/jour, ${nf(E.need(t, cur) * t.ete, 0)} l’été</dd><dt>Servie</dt><dd>${pct(ev.winter.served[t.id])} l’hiver, ${pct(ev.summer.served[t.id])} l’été</dd><dt>Réservoir</dt><dd>couvre ${pct(ev.cover[t.id])} du besoin</dd><dt>Prix toléré</dt><dd>${cents(t.max)} €/m³</dd><dt>Adhésion</dt><dd>${Math.round(cur.mood[t.id])}${cur.gone[t.id] > cur.year ? `, a quitté le syndicat jusqu’à l’an ${cur.gone[t.id] + 1}` : ''}</dd>`;
       if (s) { const need = E.plantFor(cur, s.type, s.q); h += `<dt>Débit d’été</dt><dd>${s.ready > cur.year ? `en chantier, prêt l’an ${s.ready + 1}` : `${nf(ev.summer.used.get(s) || 0, 0)} sur ${nf(E.capacity(cur, s, { summer: true }), 0)} m³/jour`}</dd>${s.f ? `<dt>Eau brute</dt><dd>classe ${E.grade(s.q)}${s.prot ? ', protégée' : ', se dégrade'}</dd><dt>Traitement</dt><dd class="${s.f < need ? 'down' : ''}">${E.PLANTS[s.f].name}${s.f < need ? ', insuffisant' : ''}</dd>` : ''}`; }
       if (v) h += `<dt>Volume</dt><dd>${E.TANKS[v.v].name}</dd>`;
       h += `<dt>Terrain</dt><dd>${TNAME[E.TERRAIN[i]]}, ${E.ALT[i] * 60} m</dd></dl>`;
@@ -220,7 +227,7 @@
       if (play && (t || s)) h += `<div class="row">${!comp.has(i) ? '<button class="go" data-pipe>Raccorder au réseau</button>' : ''}${s && !s.prot && s.f ? '<button data-tool="prot">Protéger</button>' : ''}</div>`;
     } else if (visit) h = `<h2>Réseau de ${esc(visit.name)}</h2><p>Vous regardez une autre équipe, en lecture seule. Touchez une case pour les détails.</p><button data-back>Revenir à mon réseau</button>`;
     else if (wait) h = `<h2>${cal[base.years.length].hit.map(k => E.EVENTS[k].name).join(' et ')}</h2><p>La crise est là. L’année ne sera close qu’après votre riposte.</p><button class="go" data-crisis>Ouvrir la cellule de crise</button>`;
-    else if (over()) h = `<h2>Mandat terminé</h2><p>Votre score final : <b>${base.total} sur 1000</b>. Comparez vos réseaux depuis le classement.</p><button class="go" data-view="classement">Voir le classement</button>${mode === 'train' ? '<button data-restart>Nouvel entraînement</button>' : ''}`;
+    else if (over()) h = `<h2>Mandat terminé</h2><p>Votre score final : <b>${base.total} sur 1000</b>. Comparez vos réseaux depuis le classement.</p><button class="go" data-view="classement">Voir le classement</button>${mode === 'train' ? '<button data-askrestart>Nouvel entraînement</button>' : ''}`;
     else if (!play) h = `<h2>Année validée</h2><p>La suivante ouvre le <b>${dateFr(dateOf(season(), myTeam().turns.length))}</b>.</p><button data-view="classement">Voir le classement</button>`;
     else if (!base.years.length) h = `<h2>Votre premier mandat</h2><p>Montrive est la seule commune raccordée, par une vieille prise d’eau qui s’use. Sept autres attendent, et le budget ne suffira pas à tout.</p><p>Commencez par trancher les <b>dossiers du conseil</b>, sous la carte.</p>${mode === 'train' ? '<h3>Difficulté</h3>' + seg('level', E.LEVELS, train.level) : ''}`;
     else h = '<h2>À vous de jouer</h2><p>Choisissez un chantier sous la carte, ou touchez une case pour l’examiner.</p>';
@@ -280,7 +287,7 @@
   }
   function tabTowns(e, dis) {
     return `<section class="wide"><h2>Communes</h2><p class="small">Quand l’eau ou le débit manque, le haut de la liste est servi d’abord. Une commune raccordée qui tombe sous 12 d’adhésion quitte le syndicat pour trois ans.</p><ol class="prio">${cur.prio.map((k, i) => { const t = E.TOWNS.find(t => t.id === k), m = e.moods[k], d = Math.round(m.after - cur.mood[k]), worst = m.parts.filter(x => x[0] !== 'Retour à la normale').sort((a, b) => a[1] - b[1])[0];
-      return `<li><b>${i + 1}</b><span><button class="link" data-look="${t.at}">${t.name}</button><small>${nf(t.pop)} hab., servie à ${pct(e.served[k])}, prix toléré ${cents(t.max)} €</small></span><span class="pc"><b class="${m.after < 25 ? 'down' : ''}">${Math.round(m.after)}</b> <small class="${d < 0 ? 'down' : 'up'}">${plus(d)}</small><small class="why">${worst && worst[1] < 0 ? worst[0].toLowerCase() : ''}</small></span><button data-up="${i}" aria-label="Monter ${t.name}"${i && !dis ? '' : ' disabled'}>▲</button><button data-down="${i}" aria-label="Descendre ${t.name}"${i < 7 && !dis ? '' : ' disabled'}>▼</button></li>`; }).join('')}</ol></section>`;
+      return `<li><b>${i + 1}</b><span><button class="link" data-look="${t.at}">${t.name}</button><small>${nf(t.pop)} hab., servie à ${pct(e.served[k])}, réservoir ${pct(e.cover[k])}, prix toléré ${cents(t.max)} €</small></span><span class="pc"><b class="${m.after < 25 ? 'down' : ''}">${Math.round(m.after)}</b> <small class="${d < 0 ? 'down' : 'up'}">${plus(d)}</small><small class="why">${worst && worst[1] < 0 ? worst[0].toLowerCase() : ''}</small></span><button data-up="${i}" aria-label="Monter ${t.name}"${i && !dis ? '' : ' disabled'}>▲</button><button data-down="${i}" aria-label="Descendre ${t.name}"${i < 7 && !dis ? '' : ' disabled'}>▼</button></li>`; }).join('')}</ol></section>`;
   }
   function tabMoney(e, dis) {
     const [lo, hi] = E.priceRange(cur), c = E.check(cur, { t: 'loan', ...loan }), an = E.annuity(loan.m, loan.y);
@@ -297,6 +304,7 @@
   }
   function drawStatus() {
     const s = season(), t = shown();
+    $('#again').hidden = mode !== 'train' || !!visit;
     $('#who').innerHTML = `<i class="dot" style="background:${t.color}"></i><span>${esc(t.name)} · ${esc(s.name)}</span>`;
     $('#s-year').textContent = Math.min(base.years.length + 1, s.total) + ' / ' + s.total;
     $('#s-money').textContent = eur(cur.money); $('#s-works').textContent = Math.max(0, cur.maxWorks - cur.works) + ' / ' + Math.max(0, cur.maxWorks); $('#s-trust').textContent = Math.round(E.trust(cur));
@@ -423,7 +431,7 @@
   }
   function advice(y) {
     const k = Object.keys(E.WEIGHTS).sort((a, b) => E.WEIGHTS[b] * (100 - y.scores[b]) - E.WEIGHTS[a] * (100 - y.scores[a]))[0];
-    const why = { desserte: 'raccorder, produire plus, ou grossir les conduites saturées', continuite: 'une ressource d’un autre type, un réservoir ou une boucle', qualite: 'protéger vos captages et adapter les traitements', finances: 'dégager plus de marge, moins de dette et renouveler au moins 1,2 % du réseau', milieu: 'le milieu naturel, d’abord ' + (y.impacts.length ? [...y.impacts].sort((a, b) => b[1] - a[1])[0][0].toLowerCase() : 'aucune pression'), confiance: 'l’adhésion des communes, à regarder une par une' }[k];
+    const why = { desserte: 'raccorder, produire plus, ou grossir les conduites saturées', continuite: 'une ressource d’un autre type, un réservoir près des communes ou une boucle', qualite: 'protéger vos captages et adapter les traitements', finances: 'dégager plus de marge, moins de dette et renouveler au moins 1,2 % du réseau', milieu: 'le milieu naturel, d’abord ' + (y.impacts.length ? [...y.impacts].sort((a, b) => b[1] - a[1])[0][0].toLowerCase() : 'aucune pression'), confiance: 'l’adhésion des communes, à regarder une par une' }[k];
     return `Là où il reste le plus de points à gagner : ${why}.`;
   }
   function crisis() {
@@ -512,7 +520,13 @@
     if (d.up || d.down) { const i = +(d.up ?? d.down), j = d.up ? i - 1 : i + 1; [draft.prio[i], draft.prio[j]] = [draft.prio[j], draft.prio[i]]; recompute(); render(); const f = document.querySelector(`[data-${d.up ? 'up' : 'down'}="${j}"]`); return f && f.focus(); }
     if (d.visit) { visit = (mode === 'train' ? bots() : Object.values(storeState.teams)).find(t => t.id === d.visit); clearTool(); rebuild(); return show('carte'); }
     if ('back' in d) { visit = null; clearTool(); rebuild(); if (!myTeam()) return show('classement'); return render(); }
-    if ('restart' in d) { train = { seed: 'vallee-' + rid(), level: train.level, turns: [] }; ls.set('train3', train); clearTool(); rebuild(); return render(); }
+    if ('askrestart' in d) {
+      const again = (attr, l, why) => `<button data-restart="${attr}" class="${attr ? '' : 'go'}">${l}</button><p class="small">${why}</p>`;
+      dlg.innerHTML = `<div class="dh"><h2 id="dlg-t">Recommencer l’entraînement ?</h2><p>La partie en cours sera effacée.</p></div><div class="db"><h3>Difficulté</h3>${seg('newlevel', E.LEVELS, train.level)}${again('same', 'Rejouer la même partie', 'Mêmes dossiers, mêmes crises : pour tester une autre stratégie.')}${again('', 'Nouvelle partie', 'Dossiers et crises retirés au sort.')}<button data-close>Continuer la partie en cours</button></div>`;
+      return dlg.showModal();
+    }
+    if (d.newlevel) { for (const x of dlg.querySelectorAll('[data-newlevel]')) x.setAttribute('aria-pressed', x === b); return; }
+    if ('restart' in d) { const pick = dlg.open && dlg.querySelector('[data-newlevel][aria-pressed=true]'); ls.set(draftKey(), null); train = { seed: d.restart === 'same' ? train.seed : 'vallee-' + rid(), level: pick ? pick.dataset.newlevel : train.level, turns: [] }; ls.set('train3', train); if (dlg.open) dlg.close(); visit = null; clearTool(); rebuild(); tab = 'conseil'; toast('Entraînement recommencé.'); return show('carte'); }
     if ('train' in d) { mode = 'train'; ls.set('mode', mode); visit = null; clearTool(); rebuild(); return show('carte'); }
     if ('codes' in d) { ls.set('codes', true); return openStore(localStore()); }
     if (d.join) { joinTeam(d.join); return render(); }
