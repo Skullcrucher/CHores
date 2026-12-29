@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Syndicat des eaux</title>
+<meta name="claude:search" content="Jeu de gestion par équipes en français : chaque équipe dirige un syndicat des eaux sur la même carte à hexagones, choisit ses captages, conduites et réservoirs, puis valide une année par jour. Classement sur quatre critères, aléas annoncés, mode entraînement contre des robots. Carte illustrée en relief, mer turquoise et accents corail. Jeu de stratégie, serious game, water management game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Syndicat des eaux</h1>
+  <nav aria-label="Sections">
+    <button data-view="carte">Carte</button>
+    <button data-view="classement">Classement</button>
+    <button data-view="saison">Saison</button>
+    <button data-view="regles">Règles</button>
+  </nav>
+</header>
+
+<main id="carte">
+  <div class="status">
+    <p id="who"></p>
+    <dl>
+      <div><dt>Année</dt><dd id="s-year"></dd></div>
+      <div><dt>Budget</dt><dd id="s-money"></dd></div>
+      <div><dt>Chantiers</dt><dd id="s-works"></dd></div>
+      <div><dt>Score</dt><dd id="s-score"></dd></div>
+    </dl>
+  </div>
+  <div class="play">
+    <section class="mapbox" aria-label="Carte du territoire">
+      <div class="scroll" id="mapscroll"><svg id="map" viewBox="0 0 720 474" role="group" aria-label="Territoire en hexagones"></svg></div>
+      <div id="tools" role="toolbar" aria-label="Chantiers"></div>
+    </section>
+    <aside>
+      <section id="inspector" aria-live="polite"></section>
+      <section id="bulletin"></section>
+      <section id="todo"></section>
+    </aside>
+  </div>
+  <div class="under">
+    <section id="gauges"></section>
+    <section id="settings"></section>
+  </div>
+</main>
+
+<main id="classement" hidden></main>
+<main id="saison" hidden></main>
+<main id="regles" hidden>
+  <h2>Cinq minutes par jour, dix années de mandat</h2>
+  <p class="lead">Tous les syndicats reçoivent le même territoire, le même budget et subissent les mêmes aléas. Seuls vos choix font la différence.</p>
+  <ol class="steps">
+    <li><b>Lisez le bulletin.</b> Il annonce deux aléas possibles ; un seul frappera. La carte vous dit combien d’habitants garderaient l’eau dans chaque cas.</li>
+    <li><b>Lancez jusqu’à trois chantiers.</b> Captage, conduite, réservoir, protection ou chasse aux fuites. Tout s’annule tant que l’année n’est pas validée.</li>
+    <li><b>Réglez le tarif et les priorités.</b> En cas de manque, les communes du haut de la liste sont servies d’abord.</li>
+    <li><b>Validez l’année.</b> L’aléa tombe, le bilan s’affiche, le classement bouge. À demain.</li>
+  </ol>
+  <h2>Quatre ressources, quatre caractères</h2>
+  <div id="r-types" class="cards"></div>
+  <h2>Trois règles à retenir</h2>
+  <div class="cards three">
+    <div><h3>Distance et relief → coût</h3><p>Chaque tronçon coûte 0,7 M€, plus 0,55 M€ par niveau de dénivelé. Traverser la rivière, un marais ou la montagne coûte davantage. Faire monter l’eau se paie ensuite chaque année.</p></div>
+    <div><h3>Qualité → traitement</h3><p>De A, presque rien à faire, à E, très cher à traiter. Les grandes cultures, l’usine et l’aval de la rivière dégradent l’eau. Protéger un captage lui fait gagner un cran.</p></div>
+    <div><h3>Secours → continuité</h3><p>Diversifiez vos captages et stockez. Un réservoir placé au moins aussi haut que les communes desservies donne 7 volumes en crise, sinon 4. À partir de l’altitude 3, il réduit aussi le pompage.</p></div>
+  </div>
+  <h2>Le score</h2>
+  <div class="cards" id="r-score"></div>
+  <p>Chaque année est notée sur 100. Le score de saison est ramené à 1000, et les dernières années pèsent plus lourd : on juge aussi le réseau que vous laissez.</p>
+  <h2>Les aléas</h2>
+  <dl id="r-events" class="events"></dl>
+  <p class="small">Modèle volontairement simplifié. Les montants et volumes sont des unités de jeu, pas des références techniques.</p>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<div id="toast" role="status"></div>
+<script src="engine.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
