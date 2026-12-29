@@ -11,21 +11,25 @@
 
   // Tout ce qui vient d'ailleurs (base, code collé) passe par ces deux filtres.
   function cleanSeason(s) {
-    if (!s || typeof s !== 'object') return null;
+    if (!s || typeof s !== 'object' || s.v !== 2) return null;
     const total = Math.round(Number(s.total)), start = String(s.start || '');
     if (!(total >= 5 && total <= 14) || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !s.seed) return null;
-    return { name: text(s.name, 40) || 'Saison', seed: text(s.seed, 40), total, start, weekends: !!s.weekends, pace: s.pace === 'libre' ? 'libre' : 'jour' };
+    return { v: 2, level: ['apprenti', 'confirme', 'expert'].includes(s.level) ? s.level : 'confirme', name: text(s.name, 40) || 'Saison', seed: text(s.seed, 40), total, start, weekends: !!s.weekends, pace: s.pace === 'libre' ? 'libre' : 'jour' };
   }
   function cleanTurn(t) {
     t = t && typeof t === 'object' ? t : {};
-    const actions = (Array.isArray(t.actions) ? t.actions : []).slice(0, 3).filter(a => a && typeof a === 'object').map(a => {
+    const actions = (Array.isArray(t.actions) ? t.actions : []).slice(0, 8).filter(a => a && typeof a === 'object').map(a => {
       const o = { t: text(a.t, 5) };
       if ('k' in a) o.k = text(a.k, 12);
       if ('at' in a) o.at = int(a.at);
+      if ('d' in a) o.d = int(a.d);
       if (Array.isArray(a.p)) o.p = a.p.slice(0, 60).map(int);
       return o;
     });
-    return { actions, tariff: text(t.tariff, 6), prio: Array.isArray(t.prio) ? t.prio.slice(0, 8).map(x => text(x, 12)) : [], note: text(t.note, 140), by: text(t.by, 24) };
+    const modes = {}; if (t.modes && typeof t.modes === 'object') for (const [k, v] of Object.entries(t.modes).slice(0, 60)) if (/^\d{1,3}$/.test(k)) modes[k] = text(v, 8);
+    const o = { actions, choice: int(t.choice), accept: (Array.isArray(t.accept) ? t.accept : []).slice(0, 4).map(x => text(x, 6)), maint: text(t.maint, 6), modes, tariff: text(t.tariff, 6), prio: Array.isArray(t.prio) ? t.prio.slice(0, 8).map(x => text(x, 12)) : [], note: text(t.note, 140), by: text(t.by, 24) };
+    if ([0, 1, 2, 3].includes(t.resp)) o.resp = t.resp; // riposte à la crise, choisie après la révélation de l'aléa
+    return o;
   }
   function cleanTeam(id, t) {
     if (!t || typeof t !== 'object' || !/^[a-z0-9]{4,20}$/.test(id) || !text(t.name, 28)) return null;
@@ -37,10 +41,10 @@
     };
   }
 
-  const PRE = 'EAU1.';
+  const PRE = 'EAU2.';
   const encode = o => PRE + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   function decode(code) {
-    const m = String(code).replace(/\s+/g, '').match(/EAU1\.([\w-]+)/); if (!m) return null;
+    const m = String(code).replace(/\s+/g, '').match(/EAU2\.([\w-]+)/); if (!m) return null;
     try {
       const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
       const season = cleanSeason(o.season); return season ? { season, team: o.team ? cleanTeam(String(o.team.id), o.team) : null } : null;
@@ -50,14 +54,15 @@
   // ---------- Sur cet appareil ----------
   function localStore() {
     let cb = () => {};
-    const read = () => { const d = ls.get('season', null) || {}; const teams = {}; for (const [k, t] of Object.entries(d.teams || {})) { const c = cleanTeam(k, t); if (c) teams[k] = c; } return { season: cleanSeason(d.season), teams }; };
-    const write = d => { ls.set('season', d); cb(read()); };
+    const read = () => { const d = ls.get('season2', null) || {}; const teams = {}; for (const [k, t] of Object.entries(d.teams || {})) { const c = cleanTeam(k, t); if (c) teams[k] = c; } return { season: cleanSeason(d.season), teams }; };
+    const write = d => { ls.set('season2', d); cb(read()); };
     return {
       kind: 'local',
       watch(f) { cb = f; f(read()); },
       async createSeason(season) { write({ season, teams: {} }); },
       async saveTeam(t) { const d = read(); d.teams[t.id] = t; write(d); },
       async addTurn(id, year, turn) { const d = read(), t = d.teams[id]; if (!t || t.turns.length !== year) return false; t.turns.push(turn); t.proposal = null; write(d); return true; },
+      async respond(id, year, resp) { const d = read(), t = d.teams[id]; if (!t || t.turns.length !== year || 'resp' in t.turns[year - 1]) return false; t.turns[year - 1].resp = resp; write(d); return true; },
       async propose(id, proposal) { const d = read(); if (d.teams[id]) { d.teams[id].proposal = proposal; write(d); } }
     };
   }
@@ -89,13 +94,15 @@
       async createSeason(s) { await sref.set(plain(s)); },
       async saveTeam(t) { await teamsOf(season).doc(t.id).set(body(t)); },
       // Verrou court : si deux coéquipiers valident en même temps, un seul passe.
-      async addTurn(id, year, turn) {
+      async locked(id, change) {
         const ref = teamsOf(season).doc(id);
         const lock = await ref.acquire({ holder, ttlMs: 8000 }); if (!lock.acquired) return false;
-        const snap = await ref.get(), t = snap.exists && cleanTeam(id, snap.data());
-        if (!t || t.turns.length !== year) return false;
-        await ref.update({ turns: plain([...t.turns, turn]), proposal: null }); return true;
+        const snap = await ref.get(), t = snap.exists && cleanTeam(id, snap.data()), next = t && change(t);
+        if (!next) return false;
+        await ref.update(plain(next)); return true;
       },
+      addTurn(id, year, turn) { return this.locked(id, t => t.turns.length === year && { turns: [...t.turns, turn], proposal: null }); },
+      respond(id, year, resp) { return this.locked(id, t => t.turns.length === year && !('resp' in t.turns[year - 1]) && { turns: t.turns.map((x, i) => i === year - 1 ? { ...x, resp } : x) }); },
       async propose(id, proposal) { await teamsOf(season).doc(id).update({ proposal: plain(proposal) }); }
     };
   }

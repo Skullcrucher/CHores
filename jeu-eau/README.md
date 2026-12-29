@@ -16,24 +16,27 @@ Pas de mot de passe par équipe : le jeu repose sur la confiance entre participa
 
 ## Une journée type
 
-1. Lire le bulletin : deux aléas possibles, un seul frappera, avec la part d'habitants qui garderait l'eau.
-2. Lancer jusqu'à 3 chantiers : captage, conduite (jusqu'à 3 tracés au choix), réservoir, protection, chasse aux fuites.
-3. Régler le tarif et l'ordre de priorité des communes.
-4. Proposer à l'équipe ou valider. Bilan, puis classement.
+1. Trancher le dossier du conseil : trois options, des effets parfois définitifs.
+2. Accepter ou non des contrats à échéance (15 points et une prime, ou −25 points et de la confiance perdue).
+3. Lancer jusqu'à 4 chantiers : captage, conduite, réservoir, protection, fuites. Emprunt possible.
+4. Régler tarif, entretien, régime des captages et ordre de priorité des communes.
+5. Valider, puis choisir une riposte si l'aléa est une crise.
 
 ## Règles
 
-| Choix | Ce qu'il coûte | Ce qu'il apporte | Son point faible |
-|---|---|---|---|
-| Nappe profonde | 7 M€ | 16 volumes, eau très propre | S'épuise si pompée à plus de 85 % |
-| Nappe alluviale | 6 M€ | 17 volumes, exploitation peu chère | Crue ; captages à espacer |
-| Eau de surface | 9 M€ | 26 volumes | Sécheresse ; qualité en baisse vers l'aval |
-| Dessalement | 15 M€ | 28 volumes, insensible à la météo | Énergie, milieu naturel |
+| Captage | Coût | Volume | Délai | Point faible |
+|---|---|---|---|---|
+| Nappe profonde | 10 M€ | 14 | 1 an | S'épuise si pompée à plus de 80 % |
+| Nappe alluviale | 7 M€ | 15 | aucun | Crue ; captages à espacer |
+| Eau de surface | 11 M€ | 26 | 1 an | Sécheresse, débit en baisse chaque année |
+| Dessalement | 19 M€ | 30 | 2 ans | Énergie, milieu naturel |
 
-- Conduite : 0,7 M€ par tronçon + 0,55 M€ par niveau de dénivelé, supplément en rivière, marais ou montagne.
-- Qualité A à E : fixe le coût de traitement par volume. Protéger un captage (3 M€) gagne un cran.
-- Réservoir (4 M€) : 7 volumes en crise s'il est au moins aussi haut que les communes desservies, 4 sinon.
-- Score : desserte 30 %, continuité 30 %, coût de l'eau 20 %, milieu naturel 20 %. Les dernières années pèsent davantage. Total sur 1000.
+- Conduites : débit maximal de 14, 30 ou 60. Prix par tronçon : 0,7 M€ + 0,55 M€ par niveau de dénivelé, multiplié par 1, 1,45 ou 2,1. Supplément en rivière, marais ou montagne.
+- Qualité A à E : fixe le coût de traitement. Protéger un captage gagne un cran.
+- Confiance : sous 30, aides divisées par deux ; sous 15, un seul chantier par an.
+- Escalade : besoins en hausse, rivière en baisse, deux règles nouvelles par saison, double crise la dernière année.
+- Score annuel : desserte 25 %, continuité 25 %, confiance 20 %, coût 15 %, milieu 15 %. Les dernières années pèsent davantage. Total ramené à 1000, plus ou moins les contrats, moins 1,5 point par M€ de dette finale.
+- Trois difficultés : Apprenti, Confirmé, Expert.
 
 Montants et volumes sont des unités de jeu, pas des références techniques.
 

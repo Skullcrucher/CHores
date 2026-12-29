@@ -85,3 +85,8 @@ dialog::backdrop{background:#063d47cc}
 
 @media(max-width:1020px){.play{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.under,.cards,.cards.three,.events,.two{grid-template-columns:minmax(0,1fr)}main#carte{padding-inline:12px}#mapscroll{margin-inline:-12px}#map{width:620px}.status dl{gap:0;justify-content:space-between;width:100%}#tools{gap:5px}#tools button{font-size:13px;padding-inline:2px}}
+
+.under>div{display:grid;gap:18px;align-content:start}
+.src{border-top:1px solid var(--line);padding:6px 0 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px}.src .seg{grid-column:1/-1}.src .link{text-align:start}
+.opt em:empty{display:none}
+#r-score{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
