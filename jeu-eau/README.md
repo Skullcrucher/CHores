@@ -16,29 +16,32 @@ Pas de mot de passe par équipe : le jeu repose sur la confiance entre participa
 
 ## Une journée type
 
-1. Trancher le dossier du conseil : trois options, des effets parfois définitifs.
-2. Accepter ou non des contrats à échéance (15 points et une prime, ou −25 points et de la confiance perdue).
-3. Lancer jusqu'à 4 chantiers : captage, conduite, réservoir, protection, fuites. Emprunt possible.
-4. Régler tarif, entretien, régime des captages et ordre de priorité des communes.
+1. Trancher deux dossiers du conseil : trois options chacun, des effets parfois définitifs.
+2. Accepter ou non des contrats à échéance (prime et 12 points, ou −20 points et −5 d'adhésion).
+3. Lancer des chantiers, un par agent des travaux : captage et sa filière de traitement, conduite, réservoir, protection, modernisation, fuites.
+4. Piloter : prix de l'eau, emprunts, renouvellement du réseau, agents, régime des captages, priorité des communes.
 5. Valider, puis choisir une riposte si l'aléa est une crise.
 
 ## Règles
 
-| Captage | Coût | Volume | Délai | Point faible |
+| Ressource | Investissement hors traitement | Débit | Délai | Point faible |
 |---|---|---|---|---|
-| Nappe profonde | 10 M€ | 14 | 1 an | S'épuise si pompée à plus de 80 % |
-| Nappe alluviale | 7 M€ | 15 | aucun | Crue ; captages à espacer |
-| Eau de surface | 11 M€ | 26 | 1 an | Sécheresse, débit en baisse chaque année |
-| Dessalement | 19 M€ | 30 | 2 ans | Énergie, milieu naturel |
+| Nappe profonde | 650 k€ | 1 500 m³/j | 1 an | Nappe partagée, qui se vide |
+| Nappe alluviale | 420 k€ | 1 600 m³/j | aucun | Crue |
+| Eau de surface | 1,1 M€ | 4 000 m³/j | 1 an | Été, sécheresse, filtration obligatoire |
+| Dessalement | 7,5 M€ | 3 000 m³/j | 2 ans | 3,6 kWh/m³ |
+| Achat au voisin | 900 k€ | 2 500 m³/j | 1 an | 0,95 €/m³, 3 500 m³/j au total, réduit en sécheresse |
 
-- Conduites : débit maximal de 14, 30 ou 60. Prix par tronçon : 0,7 M€ + 0,55 M€ par niveau de dénivelé, multiplié par 1, 1,45 ou 2,1. Supplément en rivière, marais ou montagne.
-- Qualité A à E : fixe le coût de traitement. Protéger un captage gagne un cran.
-- Confiance : sous 30, aides divisées par deux ; sous 15, un seul chantier par an.
-- Escalade : besoins en hausse, rivière en baisse, deux règles nouvelles par saison, double crise la dernière année.
-- Score annuel : desserte 25 %, continuité 25 %, confiance 20 %, coût 15 %, milieu 15 %. Les dernières années pèsent davantage. Total ramené à 1000, plus ou moins les contrats, moins 1,5 point par M€ de dette finale.
-- Trois difficultés : Apprenti, Confirmé, Expert.
+- **Conduites** : DN125, 200, 300, 400, de 170 à 520 € par mètre posé, plus le relief, la rivière et les zones humides. Un tronçon = 2 km.
+- **Qualité** : l'eau brute (A à E) se dégrade, vite près des cultures. Une filière insuffisante livre une eau non conforme.
+- **Été** : quatre mois de pointe, moins d'eau en rivière.
+- **Nappes** : trois stocks partagés. Au-delà de la recharge le niveau baisse ; sous 60 % les forages perdent du débit.
+- **Communes** : chacune a son adhésion et son prix toléré. Sous 12, elle quitte le syndicat trois ans.
+- **Finances** : compte d'exploitation, emprunts sur 10 à 30 ans refusés au-delà de 12 ans de désendettement, aides de l'Agence de l'eau sous conditions.
+- **Escalade** : besoins en hausse, rivière et recharge en baisse, trois règles nouvelles par saison, double crise finale.
+- **Score annuel** : desserte 25 %, continuité 20 %, qualité 15 %, adhésion 15 %, milieu 15 %, finances 10 %. Total ramené à 1000, dernières années plus lourdes, plus ou moins les contrats.
 
-Montants et volumes sont des unités de jeu, pas des références techniques.
+Les prix sont des ordres de grandeur français simplifiés, à faire relire par un professionnel pour un usage pédagogique. Repères publics utilisés : prix moyen de 2,32 €/m³ et renouvellement d'environ 0,6 % par an ([SISPEA 2023](https://economie.eaufrance.fr/sites/default/files/2025-07/rapport_sispea_2023_vf.pdf)). Les coûts de travaux ne viennent pas d'une source unique.
 
 ## Code
 

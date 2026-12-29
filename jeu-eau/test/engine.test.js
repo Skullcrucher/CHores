@@ -1,72 +1,105 @@
 const test = require('node:test'), assert = require('node:assert');
 const E = require('../engine.js'), S = require('../store.js');
-const SE = (seed, o) => ({ v: 2, name: 'Été', seed, total: 10, start: '2027-01-04', weekends: false, pace: 'jour', level: 'confirme', ...o });
+const SE = (seed, o) => ({ v: 3, name: 'Été', seed, total: 10, start: '2027-01-04', weekends: false, pace: 'jour', level: 'confirme', ...o });
 const bot = (s, b, n = 10) => { let t = [], i = 0; for (t of E.botGame(s, b)) if (++i >= n) break; return t; };
-const rich = s => { s.money = 500; s.maxWorks = 99; return s; };
-const at = n => E.TOWNS.find(t => t.id === n).at;
+const rich = (s = E.initial()) => { s.money = 1e5; s.maxWorks = 99; return s; };
+const at = n => E.TOWNS.find(t => t.id === n).at, OLD = E.id(5, 7), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+const site = k => [...E.TERRAIN].findIndex((_, i) => E.siteOk(k, i));
 
 test('même graine et mêmes décisions donnent le même score', () => {
   const s = SE('x'), t = bot(s, 'mixte'); assert.equal(E.play(s, t).total, E.play(s, JSON.parse(JSON.stringify(t))).total);
 });
-test('calendrier de saison cohérent, double crise finale annoncée', () => {
+test('calendrier cohérent, double crise finale annoncée', () => {
   for (let i = 0; i < 150; i++) for (const n of [5, 10, 14]) {
-    const c = E.schedule('g' + i, n);
-    c.forEach((y, k) => { assert.ok(y.hit.every(h => y.pair.includes(h))); assert.notEqual(y.pair[0], y.pair[1]); assert.ok(E.FILES[y.file]); assert.ok(y.offers.every(o => o.due < n && o.due >= k)); });
-    assert.equal(new Set(c.map(y => y.file)).size, n); assert.equal(c.at(-1).hit.filter(E.isHard).length, 2); assert.equal(c.filter(y => y.rule).length, 2);
+    const c = E.schedule('g' + i, n), files = c.flatMap(y => y.files);
+    c.forEach((y, k) => { assert.ok(y.hit.every(h => y.pair.includes(h))); assert.notEqual(y.pair[0], y.pair[1]); assert.ok(y.files.length && y.files.every(f => E.FILES[f])); assert.ok(y.offers.every(o => o.due < n && o.due >= k && E.contractText(o))); });
+    assert.equal(new Set(files).size, files.length); assert.equal(c.at(-1).hit.filter(E.isHard).length, 2); assert.equal(c.filter(y => y.rule).length, 3);
   }
 });
 test('décisions illégales refusées', () => {
-  const s = E.initial(), bad = [null, { t: 'src', k: 'dessalement', at: 30 }, { t: 'src', k: '__proto__', at: 5 }, { t: 'pipe', p: [1, 80], d: 2 }, { t: 'pipe', p: [30, 31], d: 9 }, { t: 'pipe', p: [30, 31] }, { t: 'res', at: 5 }, { t: 'prot', at: 5 }, { t: 'zz' }];
+  const s = rich(), bad = [null, { t: 'src', k: 'dessalement', at: 30 }, { t: 'src', k: '__proto__', at: 5, f: 1 }, { t: 'src', k: 'nappe', at: site('nappe') }, { t: 'src', k: 'nappe', at: site('nappe'), f: 0 }, { t: 'pipe', p: [1, 80], d: 2 },
+    { t: 'pipe', p: [30, 31], d: 9 }, { t: 'pipe', p: [30, 31] }, { t: 'res', at: 5, v: 1 }, { t: 'res', at: E.id(5, 8), v: 7 }, { t: 'prot', at: 5 }, { t: 'treat', at: OLD, f: 1 }, { t: 'treat', at: OLD, f: 9 }, { t: 'loan', m: 1e9, y: 10 }, { t: 'zz' }];
   for (const a of bad) assert.ok(E.apply(s, a).error, JSON.stringify(a));
-  assert.equal(s.money, E.initial().money);
+  assert.equal(s.money, 1e5);
 });
-test('chantiers, budget et emprunt limités', () => {
-  const s = rich(E.initial()); s.maxWorks = 2; E.apply(s, { t: 'leak' }); E.apply(s, { t: 'leak' }); assert.match(E.apply(s, { t: 'leak' }).error, /chantiers/);
-  const p = E.initial(); p.money = 1; assert.match(E.apply(p, { t: 'leak' }).error, /Budget/);
-  assert.ok(!E.apply(p, { t: 'loan' }).error); assert.equal(p.money, 16); assert.ok(E.apply(p, { t: 'loan' }).error);
+test('chantiers et trésorerie limités', () => {
+  const s = rich(); s.maxWorks = 2; E.apply(s, { t: 'leak' }); E.apply(s, { t: 'leak' }); assert.match(E.apply(s, { t: 'leak' }).error, /travaux/);
+  const p = E.initial(); p.money = 1; assert.match(E.apply(p, { t: 'leak' }).error, /Trésorerie/);
+});
+test('emprunt : annuité, extinction, refus au-delà de la capacité de remboursement', () => {
+  const s = E.initial(), m = s.money; assert.ok(!E.apply(s, { t: 'loan', m: 500, y: 10 }).error); assert.equal(s.money, m + 500); assert.ok(Math.abs(E.debt(s) - 500) < 4);
+  assert.ok(s.loans[0].pay > 55 && s.loans[0].pay < 62); for (let i = 0; i < 10; i++) E.endYear(s, ['calme'], 0); assert.equal(E.debt(s), 0);
+  const d = E.initial(); E.apply(d, { t: 'loan', m: 4000, y: 30 }); assert.match(E.check(d, { t: 'loan', m: 4000, y: 30 }).error, /banque/);
+});
+test('aides : perdues sous 1,80 €/m³ ou sans renouvellement, plafonnées', () => {
+  const s = rich(), a = { t: 'prot', at: OLD }; assert.equal(E.check(s, a).aid, Math.round(E.COST.prot * E.AID.prot));
+  s.price = 1.7; assert.equal(E.check(s, a).aid, 0); s.price = 2; s.renew = 0; assert.equal(E.check(s, a).aid, 0); s.renew = 1; s.aid = 10; assert.equal(E.check(s, a).aid, 10);
+});
+test('prix ordre de grandeur : un service moyen coûte entre 1 et 3 €/m³', () => {
+  for (const b in E.BOTS) for (const y of E.play(SE('p1'), bot(SE('p1'), b)).years) assert.ok(y.unit > 1 && y.unit < 3, b + ' ' + y.unit);
+  const k = E.edgeCost(E.id(5, 8), E.id(5, 9), 2) / E.KM; assert.ok(k >= 200 && k <= 450, 'k€/km ' + k);
 });
 test('un goulot limite la commune ; élargir la conduite le lève', () => {
-  const s = rich(E.initial()); s.sources[0].level = 3;
-  for (const k of s.pipes.keys()) s.pipes.set(k, 1);
-  const a = E.flow(s); assert.ok(a.served.montrive < .5); for (const q of a.load.values()) assert.ok(q <= 14.001);
-  E.apply(s, { t: 'pipe', p: [E.id(5, 7), E.id(5, 8), E.id(5, 9)], d: 3 }); assert.ok(E.flow(s).served.montrive > .99);
+  const s = rich(); for (const k of s.pipes.keys()) s.pipes.set(k, 1);
+  const a = E.flow(s); assert.ok(a.served.montrive < .5); for (const q of a.load.values()) assert.ok(q <= 1000.01);
+  E.apply(s, { t: 'pipe', p: [OLD, E.id(5, 8), E.id(5, 9)], d: 4 }); assert.ok(E.flow(s).served.montrive > a.served.montrive * 2);
 });
 test('conservation de l’eau et capacités respectées', () => {
   for (const b in E.BOTS) { const s = SE('c'), { state } = E.play(s, bot(s, b)), f = E.flow(state);
     let q = 0; for (const [o, v] of f.used) { q += v; assert.ok(v <= E.capacity(state, o) + 1e-6); }
-    assert.ok(Math.abs(q * (1 - state.leak) - f.delivered) < .1 + q * .002); for (const [k, v] of f.load) assert.ok(v <= E.SIZES[state.pipes.get(k)].cap + 1e-6); }
+    assert.ok(Math.abs(q * state.rend / 100 - f.delivered) < 20 + q * .005); for (const [k, v] of f.load) assert.ok(v <= E.SIZES[state.pipes.get(k)].cap + 1e-6); }
 });
+test('l’été tend le réseau', () => { const y = E.evaluate(rich()); assert.ok(y.summer.served.montrive < y.winter.served.montrive); });
 test('une boucle protège de la rupture', () => {
-  const s = rich(E.initial()), before = E.evaluate(s, 'rupture').crisis.share, r = E.routes(s, E.id(5, 7), at('montrive'), 2).find(r => r.key === 'boucle');
-  assert.ok(!E.apply(s, { t: 'pipe', p: r.path, d: 2 }).error); assert.equal(before, 0); assert.ok(E.evaluate(s, 'rupture').crisis.share > .1);
+  const s = rich(), before = E.evaluate(s, 'rupture').crisis.share, r = E.routes(s, OLD, at('montrive'), 3).find(r => r.key === 'boucle');
+  assert.ok(!E.apply(s, { t: 'pipe', p: r.path, d: 3 }).error); assert.ok(E.evaluate(s, 'rupture').crisis.share > before + .05);
 });
 test('captage en chantier : rien avant l’année prévue', () => {
-  const s = rich(E.initial()), i = [...E.TERRAIN].findIndex((_, i) => E.siteOk('dessalement', i)); E.apply(s, { t: 'src', k: 'dessalement', at: i });
+  const s = rich(); assert.ok(!E.apply(s, { t: 'src', k: 'dessalement', at: site('dessalement') }).error);
   assert.equal(E.capacity(s, s.sources[1]), 0); s.year = 2; assert.ok(E.capacity(s, s.sources[1]) > 0);
+});
+test('traitement insuffisant : eau non conforme, corrigée par la modernisation', () => {
+  const s = rich(); s.sources[0].q = 2; const a = E.evaluate(s); assert.ok(a.scores.qualite < 40);
+  assert.ok(!E.apply(s, { t: 'treat', at: OLD, f: 3 }).error); assert.ok(E.evaluate(s).scores.qualite > a.scores.qualite + 30);
+});
+test('protéger arrête la dégradation, une nappe trop pompée baisse', () => {
+  const s = rich(), t = rich(); E.apply(t, { t: 'prot', at: OLD }); for (const x of [s, t]) for (let i = 0; i < 5; i++) E.endYear(x, ['calme'], 0);
+  assert.ok(s.sources[0].q < 3 && t.sources[0].q >= 3);
+  const n = rich(); for (const [i] of [...E.TERRAIN].map((_, i) => [i]).filter(([i]) => E.siteOk('nappe', i) && E.rc(i)[0] > 4).slice(0, 3)) n.sources.push({ type: 'nappe', at: i, prot: false, q: 5, f: 1, ready: 0, mode: 'force' });
+  const y = E.evaluate(n); assert.ok(y.draw.sud >= 0 && y.recharge.sud > 0);
 });
 test('ripostes : citernes payantes et plus d’habitants servis', () => {
   const s = E.initial(), a = E.evaluate(s, 'panne', 0), b = E.evaluate(s, 'panne', 1); assert.ok(b.respCost > 0 && b.crisis.share > a.crisis.share && b.trustAfter > a.trustAfter);
 });
 test('contrat : prime si tenu, points perdus si raté', () => {
-  const run = v => { const s = E.initial(); s.contracts = [{ id: 'a', k: 'leak', v, m: 6, due: 0 }]; E.endYear(s, ['calme'], 0); return s.bonus; };
-  assert.equal(run(30), 15); assert.equal(run(5), -25);
+  const run = v => { const s = E.initial(); s.contracts = [{ id: 'a', k: 'leak', v, m: 300, due: 0 }]; E.endYear(s, ['calme'], 0); return s.bonus; };
+  assert.equal(run(60), 12); assert.equal(run(90), -20);
+});
+test('une commune excédée quitte le syndicat, puis revient', () => {
+  const s = rich(); s.pipes.set(E.edgeKey(at('montrive'), E.neighbors(at('montrive')).find(i => E.dist(i, at('roche')) < E.dist(at('montrive'), at('roche')))), 2);
+  const r = E.routes(s, at('roche'), at('montrive'), 2)[0]; E.apply(s, { t: 'pipe', p: r.path, d: 2 }); s.member.roche = true; s.mood.roche = 0; s.prio = ['montrive', ...s.prio.filter(x => x !== 'montrive')]; s.price = 3.6;
+  const y = E.endYear(s, ['panne'], 0); assert.deepEqual(y.left, ['roche']); assert.equal(E.flow(s).served.roche, 0); s.year = s.gone.roche; assert.ok(E.evaluate(s).linked.includes('roche'));
+});
+test('prix et effectifs bornés d’une année à l’autre', () => {
+  const s = E.initial(), y = E.schedule('z', 10)[0]; E.begin(s, y, { choice: [2, 2], price: 9, staff: { exploitation: 30, travaux: 30, qualite: 0, usagers: 0 } });
+  assert.equal(s.price, 2.6); assert.equal(sum(s.staff), 9);
 });
 test('scores toujours entre 0 et 100', () => {
   for (const b in E.BOTS) { const s = SE('b', { level: 'expert' }); for (const y of E.play(s, bot(s, b)).years) for (const k in y.scores) assert.ok(y.scores[k] >= 0 && y.scores[k] <= 100.0001); }
 });
 test('équilibre : le jeu punit l’inaction et ne se gagne pas tout seul', () => {
-  let m = 0; for (const x of ['e1', 'e2', 'e3']) { const s = SE(x), t = E.play(s, bot(s, 'mixte')).total; m += t / 3; assert.ok(t < 800); assert.ok(E.play(s, [], 10).total < 200); }
-  assert.ok(m > 450);
+  let m = 0; for (const x of ['e1', 'e2', 'e3']) { const s = SE(x), t = E.play(s, bot(s, 'mixte')).total; m += t / 3; assert.ok(t < 850); assert.ok(E.play(s, [], 10).total < 330); }
+  assert.ok(m > 500);
 });
 test('codes d’équipe : aller-retour, code abîmé, contenu hostile', () => {
-  const season = SE('abc'), team = { id: 'tabcd', name: 'Équipe <b>', color: '#112233', turns: bot(season, 'mixte', 4) }, o = S.decode(S.encode({ season, team }));
+  const season = SE('abc'), team = { id: 'tabcd', name: 'Équipe <b>', color: '#112233', turns: bot(season, 'mixte', 6) }, o = S.decode(S.encode({ season, team }));
   assert.equal(o.season.name, 'Été'); assert.equal(E.play(o.season, o.team.turns).total, E.play(season, team.turns).total);
-  assert.equal(S.decode('EAU2.abc'), null); assert.equal(S.decode('rien'), null); assert.equal(S.cleanTeam('tabcd', { name: 'x', color: '"><script>' }).color, '#ff6a4d');
-  const bad = S.cleanTeam('tabcd', { name: 'x', turns: [{ actions: [{ t: 'pipe', p: [{}, 'a'], d: 'x' }, 5], prio: [1], tariff: 'constructor', maint: 'toString', modes: { 72: 'valueOf' }, accept: [{}], choice: 1e9, resp: 77 }, null, 4] });
+  assert.equal(S.decode('EAU3.abc'), null); assert.equal(S.decode('rien'), null); assert.equal(S.cleanTeam('tabcd', { name: 'x', color: '"><script>' }).color, '#ff6a4d');
+  const bad = S.cleanTeam('tabcd', { name: 'x', turns: [{ actions: [{ t: 'pipe', p: [{}, 'a'], d: 'x' }, { t: 'src', k: 'nappe', at: 3, f: 'constructor' }, 5], prio: [1], price: 'NaN', renew: 'toString', staff: { travaux: -5 }, modes: { 72: 'valueOf' }, accept: [{}], choice: [1e9, null], resp: 77 }, null, 4] });
   assert.doesNotThrow(() => E.play(season, bad.turns));
 });
 test('la crise reste en attente jusqu’à la riposte', () => {
-  const s = SE('p'), i = E.schedule('p', 10).findIndex(y => y.hit.some(E.isHard)), t = Array.from({ length: i + 1 }, () => ({ choice: 0 }));
+  const s = SE('p'), i = E.schedule('p', 10).findIndex(y => y.hit.some(E.isHard)), t = Array.from({ length: i + 1 }, () => ({ choice: [0, 0] }));
   assert.ok(E.pending(s, t)); t[i].resp = 0; assert.ok(!E.pending(s, t));
 });
 test('dix jours ouvrés tiennent en deux semaines', () => {
