@@ -45,7 +45,7 @@ Une usine combine une à cinq étapes, traversées dans cet ordre. Aucune ne ret
 | Ultraviolets | bactéries 99,99 %, si l'eau est à 1 NFU au plus (90 % sinon) | 40 k€ + 40 €/(m³/j) | 0,015 €/m³ |
 
 - **Agrandissements** : captages et usines s'agrandissent plus tard, avec 20 % de surcoût et une part fixe. Une usine peut gagner des étapes de traitement dans le même chantier, jamais en perdre.
-- **Conduites** : DN125, 200, 300, 400, de 170 à 520 € par mètre posé, plus le relief, la rivière et les zones humides. Un tronçon = 2 km.
+- **Conduites** : DN125, 200, 300, 400, de 170 à 520 € par mètre posé, plus le relief, la rivière et les zones humides. Un tronçon = 2 km. Toucher une conduite sur la carte, ou dans l'onglet Production, donne sa capacité, son débit et sa marge.
 - **Qualité** : cinq polluants, comparés aux limites françaises au robinet : nitrates 50 mg/L, pesticides 0,5 µg/L, PFAS 0,1 µg/L, turbidité 1 NFU, bactéries 0. À l'écran, un visage par paramètre : vert sous la limite, orange au-dessus, rouge très au-dessus. Les chiffres se déplient. Chaque usine montre l'eau qui entre et l'eau qui sort. La lettre, de A à E, est celle du plus mauvais. A ou B = conforme. L'usine reçoit le mélange de ses captages.
 - **Écologie des captages** : cultures, industrie et villes voisines font monter les polluants chaque année. Quatre actions, sans chantier : périmètre de protection, contrats agricoles, haies et zones humides, station d'alerte.
 - **Été** : quatre mois de pointe, moins d'eau en rivière.

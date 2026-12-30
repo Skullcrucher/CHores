@@ -32,7 +32,7 @@
   if (!train || !Array.isArray(train.turns)) train = { seed: 'vallee-1', level: 'confirme', turns: [] };
   let draft = null, base = null, cur = null, startEval = null;   // brouillon de l'année, état avant et après brouillon
   const caps = Object.fromEntries(Object.entries(E.TYPES).map(([k, t]) => [k, t.def]));
-  let tool = null, kind = 'alluviale', sel = null, from = null, to = null, size = 2, tank = 2, raw = 0, pf = null, pcap = E.PLANT.def, up = null, loan = { m: 1500, y: 20 }, opts = [], pickRoute = 0, tab = 'conseil';
+  let tool = null, kind = 'alluviale', sel = null, from = null, to = null, size = 2, tank = 2, raw = 0, duct = null, pf = null, pcap = E.PLANT.def, up = null, loan = { m: 1500, y: 20 }, opts = [], pickRoute = 0, tab = 'conseil';
   let cal = [], wait = false;   // wait : une crise attend la riposte de l'équipe
 
   const TRAIN = () => ({ name: 'Entraînement ' + E.LEVELS[train.level].name.toLowerCase(), seed: train.seed, level: train.level, total: 10, pace: 'libre' });
@@ -68,7 +68,8 @@
   function act(a) {
     const v = E.check(cur, a); if (v.error) return toast(v.error);
     draft.actions.push(a); recompute();
-    clearTool();
+    const kept = duct; clearTool();
+    if (a.t === 'pipe') duct = kept;
     if (a.t === 'src') { sel = a.at; if (!E.TYPES[a.k].raw && !E.supply(cur).to.get(srcAt(a.at)).length) toTank(a.at); }
     if (['plant', 'ext', 'up', 'prot', 'res'].includes(a.t)) sel = a.at;
     render();
@@ -82,6 +83,31 @@
     return [cur.pipes, cur.raw, cur.trt].flatMap((m, n) => E.components(m).has(i) ? [n] : []);
   }
   const between = (a, b) => { const A = layers(a), B = layers(b); return [0, 1, 2].find(n => A.includes(n) && B.includes(n)); };
+  /* Conduites posées, regroupées par tronçon : on suit le même réseau et le même diamètre
+     jusqu'à un ouvrage, une commune ou un embranchement. ev.summer.load donne le débit de chaque case à case. */
+  function ducts(ev) {
+    const built = i => E.townAt[i] || srcAt(i) || plantAt(i) || tankAt(i), out = [];
+    [cur.pipes, cur.raw, cur.trt].forEach((m, b) => {
+      const next = new Map(), seen = new Set(), pre = ['', 'b', 't'][b];
+      for (const k of m.keys()) { const [x, y] = k.split('-').map(Number); for (const [u, v] of [[x, y], [y, x]]) next.set(u, [...(next.get(u) || []), v]); }
+      for (const [k, d] of m) {
+        if (seen.has(k)) continue; seen.add(k); const p = k.split('-').map(Number), keys = [pre + k];
+        for (let side = 0; side < 2; side++) {
+          for (;;) {
+            const at = p.at(-1), n = next.get(at).find(x => x !== p.at(-2)); if (built(at) || next.get(at).length !== 2) break;
+            const e = E.edgeKey(at, n); if (seen.has(e) || m.get(e) !== d) break; seen.add(e); keys.push(pre + e); p.push(n);
+          }
+          p.reverse();
+        }
+        const rank = i => b === 1 ? (isRaw(i) ? 0 : 1) : b === 2 ? (plantAt(i) || srcAt(i) ? 0 : tankAt(i) ? 2 : 1) : tankAt(i) ? 0 : E.townAt[i] ? 2 : 1;
+        if (rank(p[0]) > rank(p.at(-1))) p.reverse();   // toujours nommée dans le sens de l'eau
+        const top = f => Math.max(...keys.map(x => f.load.get(x) || 0));
+        out.push({ b, d, p, keys, cap: E.SIZES[d].cap, q: top(ev.summer), w: top(ev.winter) });
+      }
+    });
+    return out;
+  }
+  const isFull = o => o.q >= o.cap * .97, ductName = o => `${placeName(o.p[0])} – ${placeName(o.p.at(-1))}`;
   // Ce qui empêche un ouvrage de livrer, ou '' si tout va bien.
   function fault(o, L = E.links(cur)) {
     if ('v' in o) { const a = E.autonomy(cur).tanks.get(o); return !a.fed ? E.supply(cur).feeds.get(o).length ? '' : 'Aucune usine ne remplit ce réservoir' : a.demand ? '' : 'Ce réservoir ne dessert aucune commune'; }
@@ -182,6 +208,11 @@
       const [x, y] = ctr(i); const nm = E.townAt[i] ? E.townAt[i].name : TNAME[E.TERRAIN[i]];
       return `<g class="pick${tool === 'res' && !l ? ' dim' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${nm}, altitude ${E.ALT[i] * 60} m${tool === 'src' ? ', qualité ' + l : ''}"><polygon points="${hex(x, y, S - 3)}"/>${l ? `<text x="${x}" y="${y + 6}" font-size="${l.length > 6 ? 10.5 : l.length > 1 ? 13 : 20}" fill="#063d47">${l}</text>` : ''}</g>`;
     }).join('');
+    if (!tool) for (const o of ducts(ev)) {   // le milieu de chaque conduite se touche ; les cases gardent leur centre
+      if (o.keys.includes(duct)) s += `<path d="${line(o.p, o.b === 1 && o.keys.some(k => cur.pipes.has(k.slice(1)) || cur.trt.has(k.slice(1))) ? 7 : o.b === 2 && o.keys.some(k => cur.pipes.has(k.slice(1))) ? -7 : 0)}" fill="none" stroke="#b93419" stroke-width="4" stroke-dasharray="7 6" style="pointer-events:none"/>`;
+      s += o.keys.map(k => { const [a, z] = k.replace(/^[bt]/, '').split('-').map(n => ctr(+n)), off = o.b === 1 && (cur.pipes.has(k.slice(1)) || cur.trt.has(k.slice(1))) ? 7 : o.b === 2 && cur.pipes.has(k.slice(1)) ? -7 : 0, at = t => [0, 1].map(n => (a[n] + (z[n] - a[n]) * t + off).toFixed(1)).join(' ');
+        return `<path class="duct" data-duct="${k}" d="M${at(.27)}L${at(.73)}"><title>${E.SIZES[o.d].name} : ${nf(o.q, 0)} sur ${nf(o.cap, 0)} m³/jour l’été</title></path>`; }).join('');
+    }
     if (sel !== null) s += `<polygon points="${hex(...ctr(sel), S - 1)}" fill="none" stroke="#b93419" stroke-width="4" style="pointer-events:none"/>`;
     s += E.TOWNS.map(t => {
       const [x, y] = ctr(t.at), v = ev.served[t.id], w = t.name.length * 7.3 + 48;
@@ -196,6 +227,9 @@
   // ---------- Panneaux ----------
   const TOOLS = [['src', 'Captage', 'eau brute'], ['plant', 'Usine', 'eau potable'], ['pipe', 'Conduite', 'au mètre'], ['res', 'Réservoir', 'dès 450 k€'], ['prot', 'Protéger', 'le captage'], ['leak', 'Fuites', '140 k€']];
   const seg = (attr, all, on, dis = '') => `<div class="seg" style="grid-template-columns:repeat(${Object.keys(all).length},minmax(0,1fr))">${Object.entries(all).map(([k, t]) => `<button data-${attr}="${k}" aria-pressed="${String(on) === k}"${dis}>${t.name}</button>`).join('')}</div>`;
+  // Diamètres, chacun avec ce qu'il laisse passer.
+  const sizes = (attr, on, min = 1) => seg(attr, Object.fromEntries(Object.entries(E.SIZES).filter(([d]) => +d >= min).map(([d, S]) => [d, { name: `${S.name}<small>${nf(S.cap, 0)} m³/j</small>` }])), on);
+  const meter = (v, m) => `<div class="bar"><i style="width:${Math.min(100, m ? v / m * 100 : 0)}%;background:${m && v / m > .97 ? '#e2563a' : '#0f7f8c'}"></i></div>`;
   // Réglage d'un débit, par pas de 250 et de 1 000 m³/jour.
   const stepper = (key, v, lo, hi) => `<div class="step cap" role="group" aria-label="Débit">${[-1000, -250].map(d => `<button data-cap="${key}" data-by="${d}"${v <= lo ? ' disabled' : ''}>−${nf(-d, 0)}</button>`).join('')}<b class="big">${nf(v, 0)}<small> m³/jour</small></b>${[250, 1000].map(d => `<button data-cap="${key}" data-by="${d}"${v >= hi ? ' disabled' : ''}>+${nf(d, 0)}</button>`).join('')}</div>`;
   const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -280,7 +314,7 @@
       h += sel === null ? '<p>Choisissez une case surlignée : sur un captage (« sur place »), à côté, ou sur le réseau. L’eau traitée partira ensuite vers un réservoir.</p>' : (q === null ? '' : `<h3>Résultat</h3>${inout(q, f)}`) + go({ t: 'plant', at: sel, f, cap: pcap }, 'Construire');
     } else if (tool === 'pipe') {
       h = `<h2>${to !== null ? 'Conduite : ' + NET[raw].toLowerCase() : 'Nouvelle conduite'}</h2>`;
-      h += seg('size', E.SIZES, size) + `<p class="small">Jusqu’à ${nf(E.SIZES[size].cap)} m³/jour, ${E.SIZES[size].ml} € par mètre posé.</p>`;
+      h += sizes('size', size) + `<p class="small">${E.SIZES[size].ml} € par mètre posé.</p>`;
       if (from === null) h += '<p>Touchez le point de départ. <b>Ocre</b> : eau brute, du captage à l’usine. <b>Violet</b> : eau traitée, de l’usine au réservoir. <b>Bleu</b> : du réservoir aux communes. <b>Corail</b> : saturée.</p>';
       else if (to === null) h += `<p>Départ : <b>${placeName(from)}</b>. ${{ 1: 'C’est de l’eau brute : touchez une usine.', 2: 'Cette eau doit rejoindre un réservoir.', '1,2': 'Touchez un réservoir pour y envoyer l’eau traitée, ou un captage pour amener son eau.', '0,2': 'Touchez une commune, ou l’usine qui le remplira.' }[layers(from)] || 'Touchez l’arrivée.'} Deux points déjà reliés ? Vous pourrez élargir ou créer une boucle.</p>`;
       else {
@@ -301,6 +335,11 @@
       h = `<h2>Protéger un captage</h2><p>Agir sur le terrain plutôt que traiter en usine. Ces actions ne prennent pas de chantier.</p>` + (s ? `<h3>${E.TYPES[s.type].short} ${qtag(s.w)}</h3>${around(s.type, s.at)}${measures(s)}` : '<p>Touchez un de vos captages.</p>');
     } else if (tool === 'leak') {
       h = `<h2>Chasse aux fuites</h2><p>Rendement actuel : <b>${nf(cur.rend)} %</b>, pour environ 80 % en moyenne en France. Une campagne regagne 1,8 point, jusqu’à 90 %.</p>${go({ t: 'leak' }, 'Lancer la campagne')}`;
+    } else if (duct) {
+      const o = ducts(E.evaluate(cur)).find(x => x.keys.includes(duct)), S = E.SIZES[o.d], left = Math.max(0, o.cap - o.q);
+      h = `<h2>Conduite ${S.name}</h2><p>${NET[o.b]}, de <b>${placeName(o.p[0])}</b> à <b>${placeName(o.p.at(-1))}</b>.</p><dl class="facts"><dt>Capacité</dt><dd>${nf(o.cap, 0)} m³/jour</dd><dt>En été</dt><dd class="${isFull(o) ? 'down' : ''}">${nf(o.q, 0)} m³/jour, ${pct(o.q / o.cap)}</dd><dt>Hors été</dt><dd>${nf(o.w, 0)} m³/jour, ${pct(o.w / o.cap)}</dd><dt>Marge l’été</dt><dd>${nf(left, 0)} m³/jour</dd><dt>Longueur</dt><dd>${nf((o.p.length - 1) * E.KM)} km</dd></dl>${meter(o.q, o.cap)}`;
+      h += isFull(o) ? '<p class="warn">Conduite saturée l’été : elle bloque l’eau en aval. Élargissez-la ou créez une boucle.</p>' : o.q < 1 ? '<p class="small">Aucune eau ne passe ici pour l’instant.</p>' : '';
+      if (play && o.d < 4) { const d = Math.max(o.d + 1, up && up.duct || 0); h += `<h3>Élargir</h3>${sizes('wide', d, o.d + 1)}${go({ t: 'pipe', p: o.p, d, ...(o.b ? { b: o.b } : {}) }, 'Élargir')}`; }
     } else if (sel !== null) {
       const i = sel, t = E.townAt[i], s = srcAt(i), p = plantAt(i), v = tankAt(i), ev = E.evaluate(cur), comp = E.components(cur.pipes), L = E.links(cur);
       h = `<h2>${placeName(i)}</h2><dl class="facts">`;
@@ -339,6 +378,8 @@
           h += cap > p.cap || f !== p.f ? go({ t: 'up', at: i, cap, f }, 'Lancer les travaux') : '<p class="small">Augmentez la capacité, ajoutez des étapes, ou les deux en un seul chantier.</p>';
         }
       }
+      const near = ducts(ev).filter(o => o.p.includes(i));
+      if (near.length) h += `<h3>Conduites ici</h3>${near.map(ductRow).join('')}`;
       if (play && t && !comp.has(i)) h += '<button class="go" data-pipe>Raccorder au réseau</button>';
     } else if (visit) h = `<h2>Réseau de ${esc(visit.name)}</h2><p>Vous regardez une autre équipe, en lecture seule. Touchez une case pour les détails.</p><button data-back>Revenir à mon réseau</button>`;
     else if (wait) h = `<h2>${cal[base.years.length].hit.map(k => E.EVENTS[k].name).join(' et ')}</h2><p>La crise est là. L’année ne sera close qu’après votre riposte.</p><button class="go" data-crisis>Ouvrir la cellule de crise</button>`;
@@ -397,14 +438,15 @@
     return (canPlay() ? `<section><h2>Bulletin de l’an ${y + 1}</h2>` + (c.double ? `<p class="warn">Dernière année : les deux crises frappent ensemble.</p>${risk(c.hit, c.pair.map(k => E.EVENTS[k].name).join(' + '), c.pair.map(k => E.EVENTS[k].hint).join(' '))}` : `<p>Un de ces deux scénarios se produira.</p>` + c.pair.map(k => risk(k, E.EVENTS[k].name, E.EVENTS[k].hint)).join('')) + '</section>' : '')
       + `<section><h2>À l’horizon</h2>${items.map(([i, n, t]) => `<div class="risk"><h3>${n}</h3><b>${i <= y ? 'En vigueur' : 'An ' + (i + 1)}</b><p class="small">${t}</p></div>`).join('')}<p class="small">Chaque année : besoins +1,2 %, rivière −1,5 %, recharge des nappes −1,2 %. L’ancienne prise d’eau perd 5 % de débit par an.</p></section>`;
   }
+  const ductRow = o => `<div class="src"><button class="link" data-duct="${o.keys[0]}">${E.SIZES[o.d].name}</button><span class="small">${nf(o.q, 0)} / ${nf(o.cap, 0)} m³/j l’été</span>${meter(o.q, o.cap)}<span class="small full">${NET[o.b]}, ${ductName(o)}${isFull(o) ? ' <b class="warn">saturée</b>' : ''}</span></div>`;
   function tabSources(e, dis) {
-    const L = E.links(cur), late = o => o.ready > cur.year ? `prêt l’an ${o.ready + 1}` : '', bar = (v, m) => `<div class="bar"><i style="width:${Math.min(100, m ? v / m * 100 : 0)}%;background:${m && v / m > .97 ? '#e2563a' : '#0f7f8c'}"></i></div>`;
+    const L = E.links(cur), late = o => o.ready > cur.year ? `prêt l’an ${o.ready + 1}` : '', bar = meter;
     return `<section><h2>Captages</h2><p class="small">Réserve : rappelé en crise seulement. Forcé : +25 %.</p>${cur.sources.map(s => { const u = e.summer.used.get(s) || 0, c = E.capacity(cur, s, { summer: true }), w = fault(s, L);
       return `<div class="src">${qtag(isRaw(s.at) ? s.w : 5)}<button class="link" data-look="${s.at}">${E.TYPES[s.type].short}${s.old ? ' (ancienne)' : ''}</button><span class="small">${late(s) || `${nf(u, 0)} / ${nf(c, 0)} m³/j l’été`}${w ? ` <b class="warn">${w}</b>` : ''}</span>${bar(u, c)}${seg(`mode="${s.at}" data-to`, E.MODES, s.mode, dis)}</div>`; }).join('')}</section>
       <section><h2>Usines</h2><p class="small">À gauche l’eau qui entre, à droite l’eau qui sort. Pour être bue, elle doit avoir ${E.limit(cur) > 4 ? 'un A' : 'un A ou un B'}.</p>${cur.plants.map(p => { const u = e.summer.plants.get(p) || 0, q = E.inflow(cur, p, L), o = E.outflow(cur, p, L), w = fault(p, L);
       return `<div class="src"><button class="link" data-look="${p.at}">${E.PLANTS[p.f].name}</button><span class="small">${late(p) || `${nf(u, 0)} / ${nf(p.cap, 0)} m³/j l’été`}${w ? ` <b class="warn">${w}</b>` : ''}</span>${bar(u, p.cap)}${q ? `<div class="full">${inout(q, p.f)}</div>` : ''}</div>`; }).join('')}</section>
       <section><h2>Réservoirs</h2><p class="small">Autonomie au rythme d’un jour moyen. À partir de ${E.FULL} h, l’heure de pointe est absorbée. Visez 24 h pour passer la plupart des coupures.</p>${cur.tanks.map(k => { const a = e.auto.tanks.get(k), w = fault(k);
-      return `<div class="src"><button class="link" data-look="${k.at}">${E.TANKS[k.v].name}</button><span class="small">${w ? `<b class="warn">${w}</b>` : `<b>${hrs(a.hours)}</b> pour ${a.towns.map(tn).join(', ')}`}</span><div class="bar"><i style="width:${Math.min(100, a.hours / 24 * 100)}%;background:${a.hours < E.FULL ? '#e2563a' : '#0f7f8c'}"></i></div></div>`; }).join('')}</section>`;
+      return `<div class="src"><button class="link" data-look="${k.at}">${E.TANKS[k.v].name}</button><span class="small">${w ? `<b class="warn">${w}</b>` : `<b>${hrs(a.hours)}</b> pour ${a.towns.map(tn).join(', ')}`}</span><div class="bar"><i style="width:${Math.min(100, a.hours / 24 * 100)}%;background:${a.hours < E.FULL ? '#e2563a' : '#0f7f8c'}"></i></div></div>`; }).join('')}<h2>Conduites</h2><p class="small">De la plus chargée à la moins chargée. Touchez-en une pour la voir sur la carte.</p>${ducts(e).sort((a, b) => b.q / b.cap - a.q / a.cap).map(ductRow).join('')}</section>`;
   }
   function tabNature(e) {
     const raws = cur.sources.filter(s => isRaw(s.at));
@@ -520,7 +562,7 @@
   function show(v) { view = v; if (v !== 'carte') { tool = null; opts = []; } render(); scrollTo(0, 0); }
   let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3500); }
   const dlg = $('#dlg');
-  const clearTool = () => { up = null; tool = null; sel = null; from = null; to = null; opts = []; };
+  const clearTool = () => { up = null; duct = null; tool = null; sel = null; from = null; to = null; opts = []; };
 
   function startPipe(i) {
     tool = 'pipe'; from = i; to = null; opts = []; pickRoute = 0; sel = null;
@@ -547,6 +589,7 @@
   }
 
   function tap(i) {
+    duct = null;
     if (tool === 'pipe' && canPlay()) {
       const ok = targets().some(t => t[0] === i);
       if (from === null) { if (ok) from = i; else toast('Partez d’un captage, d’une usine, d’un réservoir, d’une commune ou d’une conduite.'); }
@@ -630,6 +673,7 @@
   // ---------- Événements ----------
   document.addEventListener('click', async e => {
     const hexa = e.target.closest('#map [data-i]'); if (hexa) return tap(+hexa.dataset.i);
+    const dl = e.target.closest('[data-duct]'); if (dl) { const list = dl.tagName === 'BUTTON'; clearTool(); duct = dl.dataset.duct; render(); return list && $('#map').scrollIntoView({ block: 'nearest' }); }
     const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
     if (d.view) return show(d.view);
     if ('close' in d) return dlg.close();
@@ -659,6 +703,7 @@
     if (d.renew) { draft.renew = +d.renew; recompute(); return render(); }
     if (d.price) { const [lo, hi] = E.priceRange(cur); draft.price = Math.max(lo, Math.min(hi, Math.round(cur.price * 100 + +d.price) / 100)); recompute(); render(); const f = document.querySelector(`[data-price="${d.price}"]`); return f && f.focus({ preventScroll: true }); }
     if (d.crew) { draft.staff[d.crew] += +d.by; recompute(); render(); const f = document.querySelector(`[data-crew="${d.crew}"][data-by="${d.by}"]`); return f && f.focus({ preventScroll: true }); }
+    if (d.wide) { up = { duct: +d.wide }; return render(); }
     if (d.size) { size = +d.size; if (to !== null) choosePipeEnd(to); return render(); }
     if (d.choice) { const [n, i] = d.choice.split('.').map(Number); draft.choice[n] = i; recompute(); return render(); }
     if (d.accept) { const i = draft.accept.indexOf(d.accept); if (i >= 0) draft.accept.splice(i, 1); else if (cur.contracts.length >= 3) return toast('Trois contrats en cours au maximum.'); else draft.accept.push(d.accept); recompute(); return render(); }
