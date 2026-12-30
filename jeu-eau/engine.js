@@ -56,21 +56,39 @@
     achat: { name: 'Interconnexion avec le voisin', short: 'Achat d’eau', base: 400, per: .2, min: 500, max: 3500, def: 2500, fix: 10, fixPer: .008, kwh: .10, buy: .95, delay: 1, on: 'PGF' }
   };
   const NEIGHBOUR = 3500;             // le voisin ne vend pas plus, en m³/jour, tous points d'achat confondus
-  // Filières d'usine : gain = classes de qualité gagnées · op : €/m³ traité
+  /* Cinq polluants suivis partout. max : limite légale au robinet. scale : valeurs des classes 5 (A), 4,5, 3,5 (limite), 2,5 et 1 (E). */
+  const PARAMS = {
+    n: { name: 'Nitrates', unit: 'mg/L', max: 50, dec: 0, from: 'engrais et élevages', scale: [2, 25, 50, 75, 120] },
+    p: { name: 'Pesticides', unit: 'µg/L', max: .5, dec: 2, from: 'traitements des cultures', scale: [0, .1, .5, 1, 3] },
+    f: { name: 'PFAS', unit: 'µg/L', max: .1, dec: 3, from: 'rejets industriels', scale: [0, .02, .1, .2, .5] },
+    t: { name: 'Turbidité', unit: 'NFU', max: 1, dec: 1, from: 'érosion et crues, l’eau est trouble', scale: [0, .5, 1, 25, 100] },
+    b: { name: 'Bactéries', unit: '/100 mL', max: 0, dec: 0, from: 'eaux usées et élevages', scale: [0, 20, 200, 5000, 50000] }
+  };
+  // Filières d'usine. keep : part de chaque polluant qui reste après traitement · op : €/m³ traité. Toutes désinfectent.
   const PLANTS = [null,
-    { name: 'Désinfection', gain: 0, base: 50, per: .04, fix: 5, op: .02 }, { name: 'Filtration', gain: 1, base: 250, per: .4, fix: 20, op: .10 },
-    { name: 'Charbon actif', gain: 2, base: 400, per: .7, fix: 40, op: .18 }, { name: 'Membranes', gain: 4, base: 700, per: 1.1, fix: 70, op: .34 }];
+    { name: 'Désinfection', keep: { n: 1, p: 1, f: 1, t: 1, b: 0 }, base: 50, per: .04, fix: 5, op: .02, why: 'Tue les bactéries, rien d’autre.' },
+    { name: 'Filtration', keep: { n: 1, p: .6, f: 1, t: .03, b: 0 }, base: 250, per: .4, fix: 20, op: .10, why: 'Retire bactéries et turbidité, une partie des pesticides.' },
+    { name: 'Charbon actif', keep: { n: 1, p: .1, f: .2, t: .03, b: 0 }, base: 400, per: .7, fix: 40, op: .18, why: 'Retire aussi pesticides et PFAS, mais pas les nitrates.' },
+    { name: 'Membranes', keep: { n: .2, p: .05, f: .05, t: .01, b: 0 }, base: 700, per: 1.1, fix: 70, op: .34, why: 'Retire tout, nitrates compris.' }];
+  // Actions sur l'environnement d'un captage. Elles ne prennent pas de chantier. yr : k€ par an.
+  const MEASURES = {
+    1: { key: 'perim', name: 'Périmètre de protection', cost: 120, yr: 8, aid: .7, why: 'Bactéries, PFAS et turbidité n’augmentent plus. Nitrates et pesticides montent deux fois moins vite.' },
+    2: { key: 'agri', name: 'Contrats avec les agriculteurs', cost: 90, yr: 35, aid: .7, why: 'Moins d’engrais et de traitements : nitrates et pesticides reculent chaque année.' },
+    3: { key: 'haies', name: 'Haies, prairies et zones humides', cost: 220, yr: 10, aid: .7, why: 'L’eau se filtre naturellement : turbidité et nitrates baissent. Bon pour le milieu.' },
+    4: { key: 'alerte', name: 'Station d’alerte', cost: 110, yr: 12, aid: .5, why: 'Repère une pollution accidentelle à temps : le captage ne s’arrête que quelques heures.' }
+  };
   const PLANT = { min: 500, max: 15000, def: 2000, fixPer: .008, delay: f => f > 1 ? 1 : 0 }, STEP = 250, EXTRA = 1.2;   // EXTRA : surcoût d'une extension
   const SIZES = { 1: { name: 'DN125', cap: 1000, ml: 170 }, 2: { name: 'DN200', cap: 2700, ml: 250 }, 3: { name: 'DN300', cap: 6000, ml: 380 }, 4: { name: 'DN400', cap: 11000, ml: 520 } };  // ml : € par mètre posé
-  const TANKS = { 1: { name: '500 m³', vol: 500, cost: 450 }, 2: { name: '1 000 m³', vol: 1000, cost: 700 }, 3: { name: '2 000 m³', vol: 2000, cost: 1150 } };
-  // Un réservoir dessert les communes situées à REACH tronçons de conduite au plus et à 60 m au plus au-dessus de lui (hauteur d'un château d'eau).
-  // Il couvre TURN fois son volume en besoin quotidien. Sans lui, réseau et captages doivent fournir l'heure de pointe (PEAK).
-  const REACH = 4, TURN = 3, PEAK = .35, SHORT = ['panne', 'rupture', 'crue'], HOLD = .7;
-  const COST = { prot: 180, protYear: 15, leak: 140, staff: 52, office: 200, kwh: .17, pipeKm: 1.1, user: .010, levy: .30, vat: .055, tank: 8, truck: .22 };
+  const TANKS = { 1: { name: '500 m³', vol: 500, cost: 450 }, 2: { name: '1 000 m³', vol: 1000, cost: 700 }, 3: { name: '2 000 m³', vol: 2000, cost: 1150 }, 4: { name: '4 000 m³', vol: 4000, cost: 1950 } };
+  // Toute eau potable passe par un réservoir. Son autonomie = volume / consommation des communes qu'il dessert.
+  // À partir de FULL heures il absorbe l'heure de pointe ; en dessous, usines et conduites doivent fournir jusqu'à PEAK de plus.
+  // HOURS : durée de référence des coupures, en heures. Elle varie avec le niveau, l'année et les agents d'exploitation.
+  const RIVER_LOW = 20000, FULL = 8, PEAK = .35, HOURS = { panne: 22, rupture: 16, crue: 36, courant: 20, toxique: 30 };
+  const COST = { leak: 140, staff: 52, office: 200, kwh: .17, pipeKm: 1.1, user: .010, levy: .30, vat: .055, tank: 8, truck: .22 };
   const RENEW = [{ name: '0 %', r: 0 }, { name: '0,6 %', r: .006 }, { name: '1,2 %', r: .012 }, { name: '2 %', r: .02 }];
   const RENEW_ML = 230, STREET = .008;   // € par mètre renouvelé · km de réseau de rue par habitant desservi
   // Aides de l'Agence de l'eau, en part du coût. Conditions : prix d'au moins 1,80 €/m³ et 0,6 % de renouvellement.
-  const AID = { pipe: .3, src: .2, desal: .1, res: .2, treat: .25, prot: .7, leak: .4 }, AID_PRICE = 1.8;
+  const AID = { pipe: .3, src: .2, desal: .1, res: .2, treat: .25, leak: .4 }, AID_PRICE = 1.8;
   const PRICE = { start: 2.3, min: 1.2, max: 3.6, step: .3 };
   const LOANS = { sums: [500, 1500, 4000], years: [10, 20, 30], rate: { 10: .031, 20: .035, 30: .039 }, limit: 12 };
   const TEAMS = {
@@ -86,7 +104,6 @@
   };
   const GRADE = ['', 'E', 'D', 'C', 'B', 'A'];
   const RIVER = [[1,10],[2,10],[2,9],[3,8],[4,8],[5,7],[5,6],[6,6],[6,5],[6,4],[6,3],[6,2]].map(x => id(...x));
-  const RIVER_Q = [3.4, 3.4, 3.3, 3.2, 3, 3, 2.4, 2.2, 2, 2, 1.4, 1.2];   // jamais assez claire pour une simple désinfection
   const AQUIFERS = {
     nord: { name: 'Nappe du plateau nord', recharge: 3900 }, sud: { name: 'Nappe du plateau sud', recharge: 2700 }, alluvions: { name: 'Nappe alluviale', recharge: 4600 }
   };
@@ -97,19 +114,21 @@
     calme: { name: 'Année calme', text: 'Pluies normales, pas d’incident : le réseau tourne comme prévu.', hint: 'Rien à craindre.', cost: 0 },
     subvention: { name: 'Plan national pour l’eau', text: 'Votre dossier est retenu : 400 k€ de plus.', hint: '400 k€ en plus.', cost: -400 },
     secheresse: { name: 'Sécheresse', text: 'La rivière est au plus bas, les alluvions suivent, le voisin garde son eau.', hint: 'Rivière et alluvions s’épuisent, le voisin réduit ses ventes.', cost: 40 },
-    crue: { name: 'Crue de la rivière', text: 'Captages alluviaux noyés, conduites traversant la rivière coupées.', hint: 'Captages alluviaux et traversées de rivière touchés.', cost: 220 },
-    pollution: { name: 'Pesticides dans l’eau brute', text: 'Tout captage non protégé dont l’usine n’a ni charbon actif ni membranes est fermé.', hint: 'Ferme les captages non protégés, sauf si leur usine a du charbon actif ou des membranes.', cost: 60 },
+    crue: { name: 'Crue de la rivière', text: 'Captages alluviaux noyés, conduites traversant la rivière coupées, eau trouble.', hint: 'Captages alluviaux et traversées de rivière coupés.', cost: 220 },
+    pollution: { name: 'Pesticides dans l’eau brute', text: 'Tout captage sans périmètre ni contrats agricoles, dont l’usine n’a ni charbon actif ni membranes est fermé.', hint: 'Ferme les captages sans périmètre ni contrats agricoles, sauf si leur usine a du charbon actif ou des membranes.', cost: 60 },
     canicule: { name: 'Canicule et afflux touristique', text: 'La demande s’envole, surtout à Port-Sablon.', hint: 'Forte hausse de la demande, surtout à Port-Sablon.', cost: 30 },
     energie: { name: 'Flambée de l’électricité', text: 'Le kilowattheure double presque, toute l’année.', hint: 'Facture d’électricité en forte hausse.', cost: 0 },
-    panne: { name: 'Panne de la plus grosse usine', text: 'Votre principale usine est à l’arrêt le temps des réparations.', hint: 'Votre plus grosse usine s’arrête.', cost: 130 },
-    rupture: { name: 'Rupture de la conduite maîtresse', text: 'Le tronçon le plus chargé du réseau a cédé.', hint: 'Le tronçon le plus chargé casse. Seul un réseau maillé contourne la coupure.', cost: 170 }
+    panne: { name: 'Panne de la plus grosse usine', text: 'Votre principale usine est à l’arrêt. Les communes vivent sur leurs réservoirs.', hint: 'Votre plus grosse usine s’arrête.', cost: 130 },
+    rupture: { name: 'Rupture de la conduite maîtresse', text: 'Le tronçon le plus chargé du réseau a cédé.', hint: 'Le tronçon le plus chargé casse. Une boucle, ou un réservoir du bon côté, évite la coupure.', cost: 170 },
+    courant: { name: 'Coupure générale d’électricité', text: 'Usines et pompes à l’arrêt. Seule l’eau qui descend d’un réservoir plus haut coule encore.', hint: 'Toutes les usines s’arrêtent. Seuls les réservoirs plus hauts que les communes servent encore.', cost: 60 },
+    toxique: { name: 'Camion-citerne renversé dans la rivière', text: 'Un solvant descend la rivière. Prises d’eau et captages alluviaux ferment le temps du passage.', hint: 'Ferme prises en rivière et captages alluviaux. Une station d’alerte limite l’arrêt.', cost: 80 }
   };
   const isHard = k => k !== 'calme' && k !== 'subvention';
   const RESPONSES = [
     { name: 'Tenir sans mesure', why: 'Aucune dépense de plus. Les communes privées d’eau s’en souviendront.' },
     { name: 'Citernes et eau en bouteille', why: 'Couvre la moitié du manque, pour environ 220 € par m³/jour manquant.' },
     { name: 'Restrictions d’usage', why: 'La demande baisse de 20 %. Mal vécu partout : −4 d’adhésion.' },
-    { name: 'Pompage d’urgence', why: 'Captages et usines poussés de 25 %. Milieu naturel −15 cette année, nappes entamées.' }
+    { name: 'Pompage d’urgence et groupes électrogènes', why: 'Captages et usines poussés de 25 %, ou relancés sans courant. Milieu naturel −15 cette année, nappes entamées.' }
   ];
   const RULES = {
     norme: { name: 'Seuils de qualité abaissés', text: 'L’eau distribuée doit désormais être classée A. La classe B ne suffit plus.' },
@@ -168,19 +187,48 @@
     return type !== 'achat' || rc(i)[0] === ROWS - 1;            // le voisin est au sud
   }
   const nearCrops = i => TERRAIN[i] === 'G' || neighbors(i).some(n => TERRAIN[n] === 'G');
-  // Qualité de l'eau brute, de 5 (A) à 1 (E). Elle dérive : vite près des cultures, lentement ailleurs.
-  function rawQuality(type, i, year = 0) {
-    if (type === 'dessalement' || type === 'achat') return 5;
-    let q = type === 'surface' ? RIVER_Q[RIVER.indexOf(i)] || 3 : type === 'nappe' ? 5 : 4;
-    if (type !== 'surface') { if (TERRAIN[i] === 'G') q -= 1.4; else if (nearCrops(i)) q -= .7; if (dist(i, TOWNS[2].at) <= 2) q -= 1; }
-    return clamp(q - (nearCrops(i) ? .12 : .03) * year, 1, 5);
+  // Ce qui pèse sur l'eau autour d'une case : part de cultures et de nature à 4 km, proximité de l'industrie et des villes (0 à 1).
+  function pressures(type, i) {
+    const u = RIVER.indexOf(i) / (RIVER.length - 1);
+    if (type === 'surface') return { crop: .1 + .35 * u, indus: .1 + .5 * u, town: .2 + .6 * u, nature: .6 - .45 * u };   // la rivière cumule tout l'amont
+    let all = 0, crop = 0, nature = 0; [...TERRAIN].forEach((T, j) => { const d = dist(i, j); if (d > 2 || T === 'M') return; const w = 3 - d; all += w; if (T === 'G') crop += w; if ('FWN'.includes(T)) nature += w; });
+    return { crop: crop / all, nature: nature / all, indus: Math.max(0, 1 - dist(i, TOWNS[2].at) / 4), town: clamp(TOWNS.reduce((a, t) => a + (dist(i, t.at) <= 2 ? t.pop / 18000 / dist(i, t.at) : 0), 0), 0, 1) };
   }
-  const grade = q => GRADE[clamp(Math.round(q), 1, 5)];
+  const CLEAN = { n: 3, p: .01, f: .002, t: .1, b: 0 };            // eau dessalée ou achetée
+  // Un an de plus : ce que devient l'eau brute d'un captage, selon les pressions et les actions engagées.
+  function age(s, w, { bio = false, staff = 1 } = {}) {
+    const P = pressures(s.type, s.at), on = x => (s.acts || []).includes(x), k = clamp(1.3 - .15 * staff, .4, 1.3), c = P.crop * (bio ? .2 : 1), river = s.type === 'surface', o = { ...w };
+    const slow = k * (on('perim') ? .5 : 1) * (on('haies') ? .6 : 1);
+    if (on('agri')) { o.n *= .96; o.p *= .88; } else { o.n += (.3 + 7 * c) * slow; o.p += (.004 + .1 * c) * slow; }
+    if (!on('perim')) { o.f += (.0005 + .009 * P.indus) * k; o.t += (river ? .4 : .01) * k; o.b *= 1 + .03 * k; } else o.b *= .95;
+    if (on('haies')) { o.t *= .9; o.n *= .985; }
+    return o;
+  }
+  // Eau brute d'une case l'année donnée, sans aucune action de protection.
+  function rawWater(type, i, year = 0) {
+    if (!TYPES[type].raw) return { ...CLEAN };
+    const P = pressures(type, i), c = P.crop, u = RIVER.indexOf(i) / (RIVER.length - 1);
+    let w = type === 'surface' ? { n: 10 + 26 * u, p: .15 + .9 * u, f: .02 + .09 * u, t: 5 + 20 * u, b: 800 + 9000 * u }
+      : type === 'nappe' ? { n: 6 + 75 * c, p: .02 + .7 * c, f: .004 + .08 * P.indus, t: .3, b: 3 + 10 * P.town } : { n: 13 + 65 * c, p: .05 + .8 * c, f: .008 + .1 * P.indus, t: .7, b: 40 + 150 * P.town };
+    for (let y = 0; y < year; y++) w = age({ type, at: i }, w);
+    return w;
+  }
+  const newWater = (state, type, i) => rawWater(type, i, state.bio ? 0 : state.year);
+  // Classe d'un polluant, de 5 (A) à 1 (E), puis classe d'une eau : celle de son plus mauvais polluant.
+  function paramClass(x, v) {
+    const V = PARAMS[x].scale, C = [5, 4.5, 3.5, 2.5, 1]; if (v <= V[0]) return 5;
+    for (let n = 1; n < 5; n++) if (v <= V[n]) return C[n - 1] + (C[n] - C[n - 1]) * (v - V[n - 1]) / (V[n] - V[n - 1]);
+    return 1;
+  }
+  const classOf = w => typeof w === 'number' ? w : Math.min(...Object.keys(PARAMS).map(x => paramClass(x, w[x])));
+  const worst = w => Object.keys(PARAMS).sort((a, b) => paramClass(a, w[a]) - paramClass(b, w[b]))[0];
+  const mix = list => { const c = list.reduce((a, [, q]) => a + q, 0); return c ? Object.fromEntries(Object.keys(PARAMS).map(x => [x, list.reduce((a, [w, q]) => a + w[x] * q, 0) / c])) : null; };
+  const grade = q => GRADE[clamp(Math.round(classOf(q) - 1e-9), 1, 5)];
   // ---------- Usines ----------
   const plantOk = i => !townAt[i] && !'MRL'.includes(TERRAIN[i]);
   const limit = state => state.rules.includes('norme') ? 4.5 : 3.5;               // classe exigée au robinet : B, puis A
-  const treat = (q, f) => Math.min(5, q + PLANTS[f].gain);
-  const plantFor = (state, q) => [1, 2, 3].find(f => treat(q, f) >= limit(state)) || 4; // filière minimale
+  const treat = (w, f) => Object.fromEntries(Object.keys(PARAMS).map(x => [x, w[x] * PLANTS[f].keep[x]]));
+  const plantFor = (state, q) => [1, 2, 3].find(f => classOf(treat(q, f)) >= limit(state)) || 4; // filière minimale
   const srcCost = (type, cap) => k(TYPES[type].base + TYPES[type].per * cap);
   const plantCost = (f, cap) => k(PLANTS[f].base + PLANTS[f].per * cap);
   const extCost = (s, cap) => k(TYPES[s.type].per * (cap - s.cap) * EXTRA + TYPES[s.type].base * .2);
@@ -196,7 +244,13 @@
   // Eau brute qui arrive à l'usine : moyenne des captages, pondérée par leur débit.
   function inflow(state, p, L = links(state)) {
     let list = L.feeds.get(p).filter(s => s.ready <= state.year && s.mode !== 'reserve'); if (!list.length) list = L.feeds.get(p);
-    const c = list.reduce((a, s) => a + s.cap, 0); return c ? list.reduce((a, s) => a + s.q * s.cap, 0) / c : null;
+    return mix(list.map(s => [s.w, s.cap]));
+  }
+  // Quels réservoirs reçoivent l'eau de quels ouvrages (usines, dessalement, achat), par les conduites d'eau traitée.
+  function supply(state) {
+    const comp = components(state.trt), to = new Map(), feeds = new Map(state.tanks.map(k => [k, []]));
+    for (const o of [...state.plants, ...state.sources.filter(s => !TYPES[s.type].raw)]) { const c = comp.get(o.at), list = c === undefined ? [] : state.tanks.filter(k => comp.get(k.at) === c); to.set(o, list); for (const k of list) feeds.get(k).push(o); }
+    return { to, feeds };
   }
   const outflow = (state, p, L) => { const q = inflow(state, p, L); return q === null ? null : treat(q, p.f); };
 
@@ -206,9 +260,10 @@
     if (T.includes('W')) c *= 1.25; if (T.includes('N')) c *= 1.35;
     return c + 75 * T.filter(t => t === 'R' || t === 'L').length;
   }
-  const net = (state, raw) => raw ? state.raw : state.pipes;
+  // Trois réseaux : 0 distribution (réservoir → communes), 1 eau brute (captage → usine), 2 eau traitée (usine → réservoir).
+  const net = (state, b) => b === 2 ? state.trt : b ? state.raw : state.pipes;
   const laying = (state, a, b, d, raw) => { const has = net(state, raw).get(edgeKey(a, b)); return has >= d ? 0 : edgeCost(a, b, d) * (has ? .85 : 1); };
-  function pathCost(state, path, d = 2, raw = false) {
+  function pathCost(state, path, d = 2, raw = 0) {
     let c = 0; const seen = new Set();
     for (let n = 1; n < path.length; n++) { const e = edgeKey(path[n - 1], path[n]); if (!seen.has(e)) { seen.add(e); c += laying(state, path[n - 1], path[n], d, raw); } }
     return k(c);
@@ -235,7 +290,7 @@
     return { path, cost: pathCost(state, path, d, raw), km: fresh.length * KM, climb: fresh.reduce((s, [a, b]) => s + Math.abs(ALT[a] - ALT[b]), 0) * 60,
       river: inner.filter(i => TERRAIN[i] === 'R' && !state.sources.some(s => s.at === i)).length, wet: inner.filter(i => TERRAIN[i] === 'W').length };
   }
-  function routes(state, from, to, d = 2, raw = false) {
+  function routes(state, from, to, d = 2, raw = 0) {
     if (from === to) return [];
     const pipes = net(state, raw), comp = components(pipes), same = comp.has(from) && comp.get(from) === comp.get(to);
     const fragile = i => i !== from && i !== to && 'RWL'.includes(TERRAIN[i]) ? 2500 : 0;
@@ -250,7 +305,7 @@
     ];
     const seen = new Set(), out = [];
     for (const [key, name, why, w] of list) {
-      const p = route(from, i => i === to, w); if (!p) continue;
+      const p = route(from, i => i === to, raw ? (a, b) => w(a, b) + (townAt[b] ? 1e6 : 0) : w); if (!p || (raw && p.some(i => townAt[i]))) continue;   // seule la distribution traverse les communes
       const h = p.join(); if (seen.has(h)) continue; seen.add(h);
       const x = describePath(state, p, d, raw); if (x.km) out.push({ key, name, why, ...x });
     }
@@ -276,21 +331,21 @@
       staff: { exploitation: 4, travaux: 4, qualite: 1, usagers: 1 }, lastStaff: 10, loans: [], borrowed: 0, bonus: 0, milieu: 0, energy: 1, bio: false, yearly: 0, dem: {}, rules: [], contracts: [], done: [],
       mood: Object.fromEntries(TOWNS.map(t => [t.id, 55])), member: { montrive: true }, gone: {},
       aquifers: { nord: 1, sud: 1, alluvions: 1 },
-      sources: [{ type: 'surface', at: id(5, 7), prot: false, q: 3, cap: 4000, old: true, ready: 0, mode: 'normal' }],
-      plants: [{ at: id(5, 8), f: 2, cap: 4000, ready: 0 }], tanks: [{ at: id(4, 10), v: 2 }], pipes: new Map(), raw: new Map(), prio: TOWNS.map(t => t.id)
+      sources: [{ type: 'surface', at: id(5, 7), acts: [], w: rawWater('surface', id(5, 7)), cap: 4000, old: true, ready: 0, mode: 'normal' }],
+      plants: [{ at: id(5, 8), f: 2, cap: 4000, ready: 0 }], tanks: [{ at: id(4, 10), v: 2 }], pipes: new Map(), raw: new Map(), trt: new Map(), prio: TOWNS.map(t => t.id)
     };
-    s.raw.set(edgeKey(id(5, 7), id(5, 8)), 3); s.pipes.set(edgeKey(id(5, 8), id(5, 9)), 3); s.pipes.set(edgeKey(id(5, 9), id(4, 10)), 2);
+    s.raw.set(edgeKey(id(5, 7), id(5, 8)), 3); s.trt.set(edgeKey(id(5, 8), id(4, 9)), 3); s.trt.set(edgeKey(id(4, 9), id(4, 10)), 3); s.pipes.set(edgeKey(id(5, 9), id(4, 10)), 3);
     return s;
   }
   const clone = s => ({ ...s, staff: { ...s.staff }, dem: { ...s.dem }, mood: { ...s.mood }, member: { ...s.member }, gone: { ...s.gone }, aquifers: { ...s.aquifers }, rules: [...s.rules], loans: s.loans.map(x => ({ ...x })),
-    contracts: s.contracts.map(x => ({ ...x })), done: [...s.done], sources: s.sources.map(x => ({ ...x })), plants: s.plants.map(x => ({ ...x })), tanks: s.tanks.map(x => ({ ...x })), pipes: new Map(s.pipes), raw: new Map(s.raw), prio: [...s.prio] });
+    contracts: s.contracts.map(x => ({ ...x })), done: [...s.done], sources: s.sources.map(x => ({ ...x, acts: [...x.acts], w: { ...x.w } })), plants: s.plants.map(x => ({ ...x })), tanks: s.tanks.map(x => ({ ...x })), pipes: new Map(s.pipes), raw: new Map(s.raw), trt: new Map(s.trt), prio: [...s.prio] });
   const isTile = i => Number.isInteger(i) && i >= 0 && i < TERRAIN.length;
   const onNetwork = (state, i) => neighbors(i).some(n => state.pipes.has(edgeKey(i, n)));
   const debt = state => k(state.loans.reduce((s, l) => s + l.pay * (1 - (1 + l.rate) ** -l.left) / l.rate, 0));
   const annuity = (m, y) => k(m * LOANS.rate[y] / (1 - (1 + LOANS.rate[y]) ** -y));
   const trust = state => { const p = TOWNS.reduce((s, t) => s + t.pop, 0); return TOWNS.reduce((s, t) => s + state.mood[t.id] * t.pop, 0) / p; };
   const aidOk = state => state.price >= AID_PRICE - 1e-9 && state.renew >= 1;
-  const km = state => (state.pipes.size + state.raw.size) * KM;
+  const km = state => (state.pipes.size + state.raw.size + state.trt.size) * KM;
   // Chaque commune raccordée apporte ses kilomètres de rues, à entretenir et à renouveler.
   const streets = state => TOWNS.reduce((s, t) => s + (state.pipes.size && onNetwork(state, t.at) && !(state.gone[t.id] > state.year) ? t.pop * STREET : 0), 0);
 
@@ -335,23 +390,24 @@
       if (!Array.isArray(p) || p.length < 2 || p.length > 60 || !p.every(isTile)) return no('Tracé invalide.');
       for (let n = 1; n < p.length; n++) if (!neighbors(p[n - 1]).includes(p[n])) return no('Tracé discontinu.');
       if (p.some(i => TERRAIN[i] === 'M')) return no('Pas de conduite en mer.');
-      if (a.b && p.some(i => townAt[i])) return no('L’eau brute ne peut pas traverser une commune.');
-      gross = pathCost(state, p, a.d, !!a.b); rate = AID.pipe; if (!gross) return no('Cette conduite existe déjà à ce diamètre.');
+      if (a.b !== undefined && ![0, 1, 2].includes(a.b)) return no('Réseau inconnu.');
+      if (a.b && p.some(i => townAt[i])) return no(a.b === 1 ? 'L’eau brute ne peut pas traverser une commune.' : 'L’eau traitée doit passer par un réservoir avant une commune.');
+      gross = pathCost(state, p, a.d, a.b); rate = AID.pipe; if (!gross) return no('Cette conduite existe déjà à ce diamètre.');
     } else if (a.t === 'res') {
       if (!Object.hasOwn(TANKS, a.v)) return no('Volume inconnu.');
       if (!isTile(a.at) || !free(a.at) || 'MRL'.includes(TERRAIN[a.at])) return no('Impossible de construire ici.');
-      if (!onNetwork(state, a.at)) return no('Un réservoir se pose sur une conduite.');
       gross = TANKS[a.v].cost; rate = AID.res;
     } else if (a.t === 'prot') {
       const s = state.sources.find(s => s.at === a.at);
       if (!s || !TYPES[s.type].raw) return no('Rien à protéger ici.');
-      if (s.prot) return no('Ce captage est déjà protégé.');
-      gross = COST.prot; rate = AID.prot;
+      if (!Object.hasOwn(MEASURES, a.m)) return no('Action inconnue.');
+      const M = MEASURES[a.m]; if (s.acts.includes(M.key)) return no('Cette action est déjà en place.');
+      gross = M.cost; rate = M.aid;
     } else if (a.t === 'leak') {
       if (state.rend >= 89.9) return no('Le réseau est déjà au meilleur niveau.');
       gross = COST.leak; rate = AID.leak;
     } else return no('Décision inconnue.');
-    if (state.works >= state.maxWorks) return no('Votre service travaux est complet pour cette année.');
+    if (a.t !== 'prot' && state.works >= state.maxWorks) return no('Votre service travaux est complet pour cette année.');
     const aid = aidOk(state) ? Math.min(state.aid, k(gross * rate * (trust(state) < 30 ? .5 : 1))) : 0, cost = gross - aid;
     if (cost > state.money) return { error: `Trésorerie insuffisante : il faut ${cost.toLocaleString('fr-FR')} k€.`, gross, aid, cost };
     return { gross, aid, cost };
@@ -360,14 +416,14 @@
     const v = check(state, a); if (v.error) return v;
     state.money -= v.cost; state.aid -= v.aid;
     if (a.t === 'loan') { state.loans.push({ pay: annuity(a.m, a.y), rate: LOANS.rate[a.y], left: a.y }); state.borrowed++; return v; }
+    if (a.t === 'prot') { state.sources.find(s => s.at === a.at).acts.push(MEASURES[a.m].key); return v; }
     state.works++;
-    if (a.t === 'src') state.sources.push({ type: a.k, at: a.at, prot: false, q: rawQuality(a.k, a.at, state.bio ? 0 : state.year), cap: a.cap, ready: state.year + TYPES[a.k].delay, mode: 'normal' });
+    if (a.t === 'src') state.sources.push({ type: a.k, at: a.at, acts: [], w: newWater(state, a.k, a.at), cap: a.cap, ready: state.year + TYPES[a.k].delay, mode: 'normal' });
     if (a.t === 'ext') state.sources.find(s => s.at === a.at).cap = a.cap;
     if (a.t === 'plant') state.plants.push({ at: a.at, f: a.f, cap: a.cap, ready: state.year + PLANT.delay(a.f) });
     if (a.t === 'up') Object.assign(state.plants.find(p => p.at === a.at), { f: a.f, cap: a.cap });
-    if (a.t === 'pipe') for (let n = 1; n < a.p.length; n++) { const e = edgeKey(a.p[n - 1], a.p[n]), m = net(state, !!a.b); m.set(e, Math.max(+a.d, m.get(e) || 0)); }
+    if (a.t === 'pipe') for (let n = 1; n < a.p.length; n++) { const e = edgeKey(a.p[n - 1], a.p[n]), m = net(state, a.b); m.set(e, Math.max(+a.d, m.get(e) || 0)); }
     if (a.t === 'res') state.tanks.push({ at: a.at, v: +a.v });
-    if (a.t === 'prot') state.sources.find(s => s.at === a.at).prot = true;
     if (a.t === 'leak') state.rend = Math.min(90, state.rend + 1.8);
     return v;
   }
@@ -390,105 +446,121 @@
   }
   const need = (t, state) => t.need * (1 + .012 * state.year) * (state.dem[t.id] || 1) * (state.dem.all || 1) * (1 - .08 * (state.price - 2.3));
 
-  // Part du besoin de chaque commune couverte par un réservoir (0 à 1), servie dans l'ordre de priorité.
-  function cover(state) {
-    const adj = new Map(), out = Object.fromEntries(TOWNS.map(t => [t.id, 0])), rest = Object.fromEntries(TOWNS.map(t => [t.id, need(t, state)]));
-    for (const key of state.pipes.keys()) { const [a, b] = key.split('-').map(Number); (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); }
-    const reach = state.tanks.map(k => {
-      const far = new Map([[k.at, 0]]), queue = [k.at];
-      for (const u of queue) if (far.get(u) < REACH) for (const v of adj.get(u) || []) if (!far.has(v)) { far.set(v, far.get(u) + 1); queue.push(v); }
-      return { left: TANKS[k.v].vol * TURN, ids: state.prio.filter(id => { const t = TOWNS.find(t => t.id === id); return far.has(t.at) && ALT[k.at] + 1 >= ALT[t.at] && !(state.gone[id] > state.year); }) };
-    }).sort((a, b) => a.ids.length - b.ids.length);              // les réservoirs qui ont le moins de choix d'abord
-    for (const k of reach) for (const id of k.ids) { const q = Math.min(k.left, rest[id]); k.left -= q; rest[id] -= q; }
-    for (const t of TOWNS) out[t.id] = 1 - rest[t.id] / need(t, state);
-    return out;
+  const adjacency = (pipes, cut) => { const adj = new Map(); for (const key of pipes.keys()) { if (cut && cut(key, key)) continue; const [a, b] = key.split('-').map(Number); (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); } return adj; };
+  /* Autonomie en heures. Chaque commune partage sa consommation entre les réservoirs de son réseau : plus ils sont gros et proches,
+     plus ils en prennent ; un réservoir trop bas compte peu, car il faut pomper. Autonomie = volume / consommation desservie.
+     cut : conduites coupées · gravity : sans électricité, seuls comptent les réservoirs plus hauts que la commune (à 60 m près). */
+  function autonomy(state, { cut = null, gravity = false, dem = () => 1 } = {}) {
+    const adj = adjacency(state.pipes, cut), S = supply(state), full = components(state.pipes), fed = new Set(), up = o => o.ready <= state.year;
+    for (const k of state.tanks) if (S.feeds.get(k).some(up) && full.has(k.at)) fed.add(full.get(k.at));
+    const tanks = new Map(state.tanks.map(k => [k, { demand: 0, hours: 0, towns: [], from: [] }])), parts = new Map(TOWNS.map(t => [t.id, []]));
+    for (const k of state.tanks) {
+      if (!fed.has(full.get(k.at))) continue;
+      const far = new Map([[k.at, 0]]), queue = [k.at]; for (const u of queue) for (const v of adj.get(u) || []) if (!far.has(v)) { far.set(v, far.get(u) + 1); queue.push(v); }
+      for (const t of TOWNS) if (far.has(t.at) && !(state.gone[t.id] > state.year)) { const high = ALT[k.at] + 1 >= ALT[t.at]; if (high || !gravity) parts.get(t.id).push([k, TANKS[k.v].vol / (1 + far.get(t.at)) * (high ? 1 : .3)]); }
+    }
+    for (const t of TOWNS) { const list = parts.get(t.id), sum = list.reduce((a, x) => a + x[1], 0); for (const x of list) { x[1] /= sum; const o = tanks.get(x[0]); o.demand += x[1] * need(t, state) * dem(t); if (x[1] > .02) o.towns.push(t.id); } }
+    for (const [k, o] of tanks) { o.hours = o.demand > 0 ? TANKS[k.v].vol * 24 / o.demand : 0; o.from = S.feeds.get(k); o.fed = fed.has(full.get(k.at)); }
+    return { tanks, towns: Object.fromEntries(TOWNS.map(t => [t.id, parts.get(t.id).reduce((a, [k, w]) => a + w * tanks.get(k).hours, 0)])) };
   }
+  // Part de l'heure de pointe absorbée par les réservoirs, de 0 à 1.
+  const cover = (state, A = autonomy(state)) => Object.fromEntries(TOWNS.map(t => [t.id, Math.min(1, A.towns[t.id] / FULL)]));
 
   /* Débits : chaque commune, dans l'ordre de priorité, tire l'eau la moins chère que captages, usines
-     et conduites peuvent encore fournir (chemins augmentants). Deux étages : le nœud i porte l'eau
-     potable de la case i, le nœud RAW + i son eau brute ; une usine est l'arc qui relie les deux. */
-  const RAW = 500, arc = (a, b) => a * 10000 + b;
+     et conduites peuvent encore fournir (chemins augmentants). Trois étages : le nœud RAW + i porte
+     l'eau brute de la case i, TRT + i l'eau traitée, i l'eau distribuée ; une usine relie les deux premiers, un réservoir les deux derniers. */
+  const RAW = 500, TRT = 1000, arc = (a, b) => a * 10000 + b;
   // Note de qualité, de 0 à 100, d'une eau de classe q (1 à 5).
   const points = q => q >= 4 ? 80 + 20 * (q - 4) : q >= 3 ? 40 + 40 * (q - 3) : Math.max(0, 20 * (q - 1));
   function flow(state, { cap = () => 1, dem = () => 1, cut = null, recall = false, cov = cover(state), summer = false, push = 1 } = {}) {
     const adj = new Map(), room = new Map(), pipes = [], join = (a, b, ab, ba) => { (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); room.set(arc(a, b), ab); room.set(arc(b, a), ba); };
-    for (const [map, off] of [[state.pipes, 0], [state.raw, RAW]]) for (const [key, d] of map) {
-      const name = (off ? 'b' : '') + key; if (cut && cut(key, name)) continue;
+    for (const [map, off] of [[state.pipes, 0], [state.raw, RAW], [state.trt, TRT]]) for (const [key, d] of map) {
+      const name = ['', 'b', 't'][off / RAW] + key; if (cut && cut(key, name)) continue;
       const [a, b] = key.split('-').map(Number), c = SIZES[d].cap; join(a + off, b + off, c, c); pipes.push([name, a + off, b + off, c]);
     }
     const L = links(state), out = new Map(), plantAt = new Map(), plants = new Map();
-    for (const p of state.plants) { const c = p.ready > state.year ? 0 : p.cap * cap(p) * push; plants.set(p, c); plantAt.set(p.at, p); out.set(p, outflow(state, p, L)); if (c > 1) join(RAW + p.at, p.at, c, 0); }
+    for (const p of state.plants) { const c = p.ready > state.year ? 0 : p.cap * cap(p) * push; plants.set(p, c); plantAt.set(p.at, p); out.set(p, outflow(state, p, L)); if (c > 1) join(RAW + p.at, TRT + p.at, c, 0); }
+    for (const k of state.tanks) join(TRT + k.at, k.at, 1e6, 0);
     const left = new Map(), used = new Map(), vol = new Map(), at = new Map(), served = {}, tap = {}, wrong = {}, rend = state.rend / 100, ok = limit(state) - 1e-9;
-    for (const s of state.sources) { const c = capacity(state, s, { summer, recall }) * cap(s) * push; if (c > 1) { left.set(s, c); at.set(TYPES[s.type].raw ? RAW + s.at : s.at, s); } }
+    for (const s of state.sources) { const c = capacity(state, s, { summer, recall }) * cap(s) * push; if (c > 1) { left.set(s, c); at.set((TYPES[s.type].raw ? RAW : TRT) + s.at, s); } }
     let kwh = 0, chem = 0, bad = 0, delivered = 0, total = 0, note = 0;
     for (const pid of state.prio) {
       const t = TOWNS.find(t => t.id === pid); tap[t.id] = null; wrong[t.id] = 0; if (state.gone[t.id] > state.year) { served[t.id] = 0; continue; }
-      const peak = 1 + PEAK * (1 - cov[t.id]), want = need(t, state) * dem(t) / rend * peak; let miss = want, got = 0, sum = 0, off = 0;
+      const peak = 1 + PEAK * (1 - cov[t.id]), want = need(t, state) * dem(t) / rend * peak; let miss = want, got = 0, off = 0; const parts = [];
       while (miss > 1 && adj.has(t.at)) {
-        const prev = new Map([[t.at, -1]]), via = new Map([[t.at, null]]), queue = [t.at]; let best = null;
+        const prev = new Map([[t.at, -1]]), via = new Map([[t.at, null]]), tank = new Map(), queue = [t.at]; let best = null;
         for (let q = 0; q < queue.length; q++) {
           const u = queue[q], s = at.get(u);
           if (s && left.get(s) > 1) {
-            const T = TYPES[s.type], p = via.get(u), e = T.kwh + .25 * Math.max(0, ALT[t.at] - ALT[s.at]), eur = T.buy + (p ? PLANTS[p.f].op : 0), tq = p ? out.get(p) : 5, c = e * COST.kwh * state.energy + eur + (tq < ok ? .6 : 0);
-            if (!best || c < best.c - 1e-9) best = { s, u, c, e, eur, tq };
+            const T = TYPES[s.type], p = via.get(u), h = ALT[tank.get(u)], e = T.kwh + .25 * (Math.max(0, h - ALT[s.at]) + Math.max(0, ALT[t.at] - h)), eur = T.buy + (p ? PLANTS[p.f].op : 0), w = p ? out.get(p) : CLEAN, tq = classOf(w), c = e * COST.kwh * state.energy + eur + (tq < ok ? .6 : 0);
+            if (!best || c < best.c - 1e-9) best = { s, u, c, e, eur, tq, w };
           }
-          for (const v of adj.get(u) || []) if (!prev.has(v) && room.get(arc(v, u)) > 1) { prev.set(v, u); via.set(v, v >= RAW && u < RAW ? plantAt.get(u) : via.get(u)); queue.push(v); }
+          for (const v of adj.get(u) || []) if (!prev.has(v) && room.get(arc(v, u)) > 1) { prev.set(v, u); via.set(v, v >= RAW && v < TRT && u >= TRT ? plantAt.get(u - TRT) : via.get(u)); tank.set(v, v >= TRT && u < RAW ? u : tank.get(u)); queue.push(v); }
         }
         if (!best) break;
         let q = Math.min(miss, left.get(best.s));
         for (let v = best.u; prev.get(v) !== -1; v = prev.get(v)) q = Math.min(q, room.get(arc(v, prev.get(v))));
         for (let v = best.u; prev.get(v) !== -1; v = prev.get(v)) { const u = prev.get(v); room.set(arc(v, u), room.get(arc(v, u)) - q); room.set(arc(u, v), room.get(arc(u, v)) + q); }
         left.set(best.s, left.get(best.s) - q); used.set(best.s, (used.get(best.s) || 0) + q);
-        const real = q / peak; vol.set(best.s, (vol.get(best.s) || 0) + real); kwh += real * best.e; chem += real * best.eur; total += real; note += real * points(best.tq); got += real; sum += real * best.tq;
+        const real = q / peak; vol.set(best.s, (vol.get(best.s) || 0) + real); kwh += real * best.e; chem += real * best.eur; total += real; note += real * points(best.tq); got += real; parts.push([best.w, real]);
         if (best.tq < ok) { bad += real; off += real; }
         miss -= q;
       }
-      if (got > 0) { tap[t.id] = sum / got; wrong[t.id] = off / got; }
+      if (got > 0) { tap[t.id] = mix(parts); wrong[t.id] = off / got; }
       served[t.id] = clamp(1 - miss / want, 0, 1); if (served[t.id] > .995) served[t.id] = 1;
       delivered += served[t.id] * want * rend / peak;
     }
     const load = new Map(pipes.map(([name, a, b, c]) => [name, Math.abs(c - room.get(arc(a, b)))]));
-    for (const [p, c] of plants) plants.set(p, c > 1 ? Math.max(0, c - room.get(arc(RAW + p.at, p.at))) : 0);
+    for (const [p, c] of plants) plants.set(p, c > 1 ? Math.max(0, c - room.get(arc(RAW + p.at, TRT + p.at))) : 0);
     return { served, used, vol, plants, tap, wrong, kwh, chem, bad: total ? bad / total : 0, note: total ? note / total : 0, delivered, total, load, share: TOWNS.reduce((s, t) => s + t.pop * served[t.id], 0) / TOWNS.reduce((s, t) => s + t.pop, 0) };
   }
 
   const crewNeed = state => 2 + km(state) / 25 + state.sources.length * .2 + state.plants.length * .3 + streets(state) / 110;
   const crew = state => state.staff.exploitation / crewNeed(state);
+  // Gravité d'une crise : niveau, année, agents d'exploitation. Une coupure dure d'autant plus longtemps.
+  const gravity = state => state.hard * (.85 + .035 * state.year) * (1.25 - .3 * Math.min(1.3, crew(state)));
+  const duration = (state, ev) => Math.max(0, ...listOf(ev).map(e => HOURS[e] ? Math.max(3, k(HOURS[e] * clamp(.35 + .75 * gravity(state), .5, 1.7))) : 0));
   const listOf = ev => Array.isArray(ev) ? ev : [ev];
 
   /* Bilan d'une année : huit mois d'hiver, quatre mois d'été, et un épisode critique de dix jours. */
   function evaluate(state, event = 'calme', resp = 0) {
-    const evs = listOf(event), hit = evs.some(isHard), g = state.hard * (.85 + .035 * state.year) * (1.25 - .3 * Math.min(1.3, crew(state)));
+    const evs = listOf(event), hit = evs.some(isHard), g = gravity(state);
     const loss = x => 1 - clamp(x * g, 0, .95), hot = t => t.ete, cold = () => .93;
     if (!hit) resp = 0;
-    const cov = cover(state), winter = flow(state, { dem: cold, cov }), summer = flow(state, { dem: hot, summer: true, cov });
-    const top = [...summer.plants, ...[...summer.used].filter(x => !TYPES[x[0].type].raw)].sort((a, b) => b[1] - a[1])[0]?.[0], main = [...summer.load].sort((a, b) => b[1] - a[1])[0]?.[0];
-    const crosses = key => key.split('-').some(i => TERRAIN[i] === 'R' && !state.sources.some(s => s.at === +i));
-    const L = links(state), pure = s => !TYPES[s.type].raw || s.prot || L.to.get(s).some(p => p.f >= 3);
-    const dry = evs.includes('secheresse'), heat = evs.includes('canicule');
-    const crisis = flow(state, {
-      recall: true, cov, summer: dry || heat, push: resp === 3 ? 1.25 : 1,
+    const auto = autonomy(state), cov = cover(state, auto), winter = flow(state, { dem: cold, cov }), summer = flow(state, { dem: hot, summer: true, cov });
+    const top = [...summer.plants, ...[...summer.used].filter(x => !TYPES[x[0].type].raw)].sort((a, b) => b[1] - a[1])[0]?.[0], main = [...summer.load].filter(x => x[0][0] !== 'b').sort((a, b) => Math.abs(b[1] - a[1]) > 1 ? b[1] - a[1] : (b[0][0] === 't') - (a[0][0] === 't'))[0]?.[0];
+    const crosses = key => key.replace(/^[bt]/, '').split('-').some(i => TERRAIN[i] === 'R' && !state.sources.some(s => s.at === +i));
+    const L = links(state), guarded = s => s.acts.includes('perim') || s.acts.includes('agri'), pure = s => !TYPES[s.type].raw || guarded(s) || L.to.get(s).some(p => p.f >= 3);
+    const dry = evs.includes('secheresse'), heat = evs.includes('canicule'), demand = t => (heat ? t.ete * (1 + (t.id === 'sablon' ? .35 : .2) * g) : dry ? t.ete : 1) * (resp === 2 ? .8 : 1);
+    const cutBy = list => list.includes('crue') || list.includes('rupture') ? (key, name) => (list.includes('crue') && crosses(key)) || (list.includes('rupture') && name === main) : null;
+    const run = (list, dem) => flow(state, {
+      recall: true, cov, summer: dry || heat, push: resp === 3 ? 1.25 : 1, dem, cut: cutBy(list),
       cap: s => {
-        let c = 1;
-        if (dry) c *= loss({ surface: .55, alluviale: .35, nappe: .1, dessalement: 0, achat: .5 }[s.type] || 0);
-        if (evs.includes('crue') && s.type === 'alluviale') c *= loss(.75);
-        if (evs.includes('pollution') && s.type && !pure(s)) c = 0;
-        if (evs.includes('panne') && s === top) c = 0;
+        let c = 1; const river = s.type === 'surface' || s.type === 'alluviale';
+        if (list.includes('secheresse')) c *= loss({ surface: .55, alluviale: .35, nappe: .1, dessalement: 0, achat: .5 }[s.type] || 0);
+        if (list.includes('crue') && s.type === 'alluviale') c *= loss(.75);
+        if (list.includes('toxique') && river) c *= s.acts.includes('alerte') ? .75 : 0;
+        if (list.includes('courant')) c *= resp === 3 ? .4 : 0;
+        if (list.includes('pollution') && s.type && !pure(s)) c = 0;
+        if (list.includes('panne') && s === top) c = 0;
         return c;
-      },
-      dem: t => (heat ? t.ete * (1 + (t.id === 'sablon' ? .35 : .2) * g) : dry ? t.ete : 1) * (resp === 2 ? .8 : 1),
-      cut: evs.includes('crue') || evs.includes('rupture') ? (key, name) => (evs.includes('crue') && crosses(key)) || (evs.includes('rupture') && name === main) : null
+      }
     });
-    const backup = flow(state, { recall: true, cov, cap: s => s === top ? 0 : 1 });
-    const comp = components(state.pipes), up = s => s.ready <= state.year, live = new Set([...state.sources.filter(s => up(s) && !TYPES[s.type].raw), ...state.plants.filter(p => up(p) && L.feeds.get(p).some(up))].map(s => comp.get(s.at)));
+    /* Coupure de D heures : ce qui coule encore, plus les réserves. Les réservoirs ne comblent pas un manque qui dure toute l'année.
+       out : heures sans eau dans chaque commune. */
+    const outage = (list, dem) => {
+      const f = run(list, dem), hours = duration(state, list); f.out = Object.fromEntries(TOWNS.map(t => [t.id, 0])); f.hours = hours; if (!hours) return f;
+      const before = run(list.filter(e => !HOURS[e]), dem), res = autonomy(state, { cut: cutBy(list), gravity: list.includes('courant') && resp !== 3, dem }).towns;
+      for (const t of TOWNS) { const b = before.served[t.id]; f.served[t.id] = Math.min(b, f.served[t.id] + b * res[t.id] / hours); f.out[t.id] = b > .01 ? hours * (1 - f.served[t.id] / b) : 0; }
+      f.share = TOWNS.reduce((s, t) => s + t.pop * f.served[t.id], 0) / TOWNS.reduce((s, t) => s + t.pop, 0); return f;
+    };
+    const crisis = outage(evs, demand), backup = outage(['panne'], () => 1);
+    const comp = components(state.pipes), up = s => s.ready <= state.year, sup = supply(state), works = o => up(o) && (o.type ? true : L.feeds.get(o).some(up)), live = new Set(state.tanks.filter(k => sup.feeds.get(k).some(works)).map(k => comp.get(k.at)));
     const linked = TOWNS.filter(t => comp.has(t.at) && live.has(comp.get(t.at)) && !(state.gone[t.id] > state.year));
-    // Panne courte : le réservoir tient HOLD du besoin qu'il couvre, même si le réseau en amont est à l'arrêt.
-    const hold = f => { for (const t of linked) f.served[t.id] = Math.max(f.served[t.id], HOLD * cov[t.id]); f.share = TOWNS.reduce((s, t) => s + t.pop * f.served[t.id], 0) / TOWNS.reduce((s, t) => s + t.pop, 0); };
-    hold(backup); if (evs.some(e => SHORT.includes(e)) && !evs.some(e => isHard(e) && !SHORT.includes(e))) hold(crisis);
     const pops = TOWNS.reduce((s, t) => s + t.pop, 0), served = Object.fromEntries(TOWNS.map(t => [t.id, winter.served[t.id] * 2 / 3 + summer.served[t.id] / 3]));
     let missing = linked.reduce((s, t) => s + need(t, state) * (1 - crisis.served[t.id]), 0), respCost = 0;
     if (resp === 1) {
-      respCost = k(missing * COST.truck); missing *= .5; for (const t of linked) crisis.served[t.id] = (1 + crisis.served[t.id]) / 2;
+      respCost = k(missing * COST.truck); missing *= .5; for (const t of linked) { crisis.served[t.id] = (1 + crisis.served[t.id]) / 2; crisis.out[t.id] /= 2; }
       crisis.share = TOWNS.reduce((s, t) => s + t.pop * crisis.served[t.id], 0) / pops;
     }
 
@@ -498,7 +570,7 @@
     const staffN = Object.values(state.staff).reduce((a, b) => a + b, 0);
     const length = km(state) + streets(state), people = linked.reduce((s, t) => s + t.pop, 0);
     const lines = [['Vente d’eau', sold * state.price * (1 - unpaid)], ['Redevances et TVA', -sold * (COST.levy + state.price * COST.vat)], ['Engagements du conseil', state.yearly], ['Personnel', -staffN * COST.staff], ['Électricité', -energy], ['Traitement et achats d’eau', -chem],
-      ['Ouvrages et réseau', -(state.sources.filter(s => s.ready <= state.year).reduce((a, s) => a + (TYPES[s.type].fix + TYPES[s.type].fixPer * s.cap) * (s.mode === 'reserve' ? .6 : 1) + (s.prot ? COST.protYear : 0), 0) + state.plants.filter(up).reduce((a, p) => a + PLANTS[p.f].fix + PLANT.fixPer * p.cap, 0) + state.tanks.length * COST.tank + length * COST.pipeKm + COST.office)], ['Compteurs et facturation', -people * COST.user],
+      ['Ouvrages et réseau', -(state.sources.filter(s => s.ready <= state.year).reduce((a, s) => a + (TYPES[s.type].fix + TYPES[s.type].fixPer * s.cap) * (s.mode === 'reserve' ? .6 : 1) + Object.values(MEASURES).reduce((b, m) => b + (s.acts.includes(m.key) ? m.yr : 0), 0), 0) + state.plants.filter(up).reduce((a, p) => a + PLANTS[p.f].fix + PLANT.fixPer * p.cap, 0) + state.tanks.length * COST.tank + length * COST.pipeKm + COST.office)], ['Compteurs et facturation', -people * COST.user],
       ['Renouvellement', -length * RENEW_ML * RENEW[state.renew].r], ['Pénalité fuites', state.rules.includes('fuites') && state.rend < 80 ? -300 : 0]].map(([n, v]) => [n, k(v)]).filter(x => x[1]);
     const caf = lines.reduce((s, x) => s + x[1], 0), annuities = state.loans.reduce((s, l) => s + l.pay, 0), incident = evs.reduce((s, e) => s + EVENTS[e].cost, 0);
     const owe = debt(state), years = owe ? (caf > 0 ? Math.min(99, owe / caf) : 99) : 0;
@@ -509,11 +581,11 @@
     for (const [f, w] of [[winter, 2 / 3], [summer, 1 / 3]]) for (const [s, q] of f.vol) { const a = aquiferOf(s); if (a) draw[a] += q * w; }
     const recharge = a => AQUIFERS[a].recharge * (1 - .012 * state.year) * (dry ? .7 : 1);
     const by = (f, x) => [...f.vol].filter(([s]) => s.type === x).reduce((a, [, q]) => a + q, 0);
-    const wet = [...new Set([...state.pipes.keys(), ...state.raw.keys()].flatMap(e => e.split('-')))].filter(i => TERRAIN[i] === 'W').length;
+    const wet = [...new Set([...state.pipes.keys(), ...state.raw.keys(), ...state.trt.keys()].flatMap(e => e.split('-')))].filter(i => TERRAIN[i] === 'W').length;
     const impacts = [
       ['Prélèvement d’été en rivière', by(summer, 'surface') / 3800 * 22], ['Nappes pompées au-delà de leur recharge', Object.keys(AQUIFERS).reduce((s, a) => s + Math.max(0, draw[a] / recharge(a) - .9) * 45, 0)],
       ['Niveau des nappes', Object.values(state.aquifers).reduce((s, l) => s + Math.max(0, .9 - l) * 30, 0)], ['Électricité consommée', (water ? day('kwh') / water : 0) * 9], ['Rejets de saumure', by(summer, 'dessalement') / 3000 * 10],
-      ['Conduites en zone humide', 5 * wet], ['Eau perdue dans les fuites', (90 - state.rend) * 1.4], ['Pompage d’urgence', resp === 3 ? 15 : 0], ['Décisions du conseil', -state.milieu]
+      ['Conduites en zone humide', 5 * wet], ['Pollution des captages', 5 * [...winter.vol].filter(([s]) => TYPES[s.type].raw).reduce((a, [s, q]) => a + q * Math.max(0, 4 - classOf(s.w)), 0) / (winter.total || 1)], ['Haies et zones humides restaurées', -3 * state.sources.filter(s => s.acts.includes('haies')).length], ['Eau perdue dans les fuites', (90 - state.rend) * 1.4], ['Pompage d’urgence', resp === 3 ? 15 : 0], ['Décisions du conseil', -state.milieu]
     ].filter(x => Math.abs(x[1]) >= .5);
 
     // Adhésion de chaque commune
@@ -521,7 +593,7 @@
     for (const t of TOWNS) {
       const m = [], on = linked.includes(t), fresh = on && !state.member[t.id] && served[t.id] > .5;
       if (on) {
-        m.push(['Eau qui manque au quotidien', -Math.min(16, 45 * (1 - served[t.id]))], ['Coupures pendant la crise', -Math.min(12, 22 * (1 - crisis.served[t.id]))], ['Eau non conforme', -14 * winter.wrong[t.id]], ['Eau excellente', winter.tap[t.id] >= 4.5 ? 2 : 0],
+        m.push(['Eau qui manque au quotidien', -Math.min(16, 45 * (1 - served[t.id]))], ['Coupures pendant la crise', -Math.min(12, 22 * (1 - crisis.served[t.id]))], ['Eau non conforme', -14 * winter.wrong[t.id]], ['Eau excellente', winter.tap[t.id] && classOf(winter.tap[t.id]) >= 4.5 ? 2 : 0],
           ['Prix de l’eau', clamp((t.max - state.price) * 13, -15, 4)], ['Service sans accroc', served[t.id] > .97 && crisis.served[t.id] > .97 ? 5 : 0], ['Enfin raccordée', fresh ? 18 : 0]);
       } else m.push(['Toujours pas raccordée', state.year >= 2 ? -2 : -1]);
       m.push(['Service aux usagers', (state.staff.usagers - people / 12000) * 1.2], ['Restrictions', resp === 2 && on ? -4 : 0], ['Retour à la normale', (50 - state.mood[t.id]) * .14]);
@@ -529,13 +601,14 @@
     }
     const trustAfter = TOWNS.reduce((s, t) => s + t.pop * moods[t.id].after, 0) / pops;
     const share = TOWNS.reduce((s, t) => s + t.pop * served[t.id], 0) / pops;
-    const exposed = [...winter.vol].filter(([s]) => TYPES[s.type].raw && !s.prot).reduce((a, [, q]) => a + q, 0) / (winter.total || 1);
+    const exposed = [...winter.vol].filter(([s]) => TYPES[s.type].raw && !guarded(s)).reduce((a, [, q]) => a + q, 0) / (winter.total || 1);
     const scores = {
       desserte: 100 * share, continuite: 50 * (crisis.share + backup.share), qualite: clamp(winter.note - 15 * exposed, 0, 100), confiance: trustAfter,
       finances: caf <= 0 ? 5 : clamp(100 - Math.max(0, years - 2) * 6 - [35, 15, 0, 0][state.renew] - Math.max(0, 25 - caf / Math.max(1, sold) * 60), 0, 100), milieu: clamp(100 - impacts.reduce((s, x) => s + x[1], 0), 0, 100)
     };
     const score = Object.keys(WEIGHTS).reduce((s, x) => s + WEIGHTS[x] * scores[x], 0);
-    return { events: evs, cover: cov, hit, resp, respCost, incident, winter, summer, crisis, backup, served, share, scores, score, lines, caf, annuities, debt: owe, years, unit, sold, impacts, moods, trustAfter, missing, draw, recharge: Object.fromEntries(Object.keys(AQUIFERS).map(a => [a, recharge(a)])),
+    const joined = linked.reduce((s, t) => s + t.pop, 0);
+    return { events: evs, cover: cov, auto, autonomy: joined ? linked.reduce((s, t) => s + t.pop * Math.min(48, auto.towns[t.id]), 0) / joined : 0, hit, resp, respCost, incident, winter, summer, crisis, backup, served, share, scores, score, lines, caf, annuities, debt: owe, years, unit, sold, impacts, moods, trustAfter, missing, draw, recharge: Object.fromEntries(Object.keys(AQUIFERS).map(a => [a, recharge(a)])),
       linked: linked.map(t => t.id), river: by(summer, 'surface') / (summer.total || 1), net: caf - annuities - incident - respCost };
   }
 
@@ -546,11 +619,12 @@
     if (c.k === 'leak') return state.rend >= c.v;
     if (c.k === 'river') return y.river * 100 <= c.v && y.share >= .45;
     if (c.k === 'price') return state.price <= c.v / 100 + 1e-9 && y.share >= .5 && y.caf > 0;
-    if (c.k === 'store') return state.tanks.reduce((s, t) => s + TANKS[t.v].vol, 0) >= c.v;
+    if (c.k === 'store') return y.autonomy >= c.v && y.share >= .4;
+    if (c.k === 'eco') return state.sources.filter(s => TYPES[s.type].raw && s.acts.length).length >= c.v;
     return y.trustAfter >= c.v;
   }
   const contractText = c => ({ town: () => `Desservir ${TOWNS.find(t => t.id === c.v).name} à 90 %`, backup: () => `Garder ${c.v} % d’habitants servis sans votre plus grosse usine`, leak: () => `Atteindre ${c.v} % de rendement`,
-    river: () => `Moins de ${c.v} % d’eau de rivière en été, avec 45 % de desserte`, price: () => `Vendre l’eau à ${(c.v / 100).toFixed(2).replace('.', ',')} €/m³ ou moins, avec 50 % de desserte`, store: () => `Posséder ${c.v.toLocaleString('fr-FR')} m³ de réservoirs`, trust: () => `Atteindre ${c.v} d’adhésion moyenne` })[c.k]();
+    river: () => `Moins de ${c.v} % d’eau de rivière en été, avec 45 % de desserte`, price: () => `Vendre l’eau à ${(c.v / 100).toFixed(2).replace('.', ',')} €/m³ ou moins, avec 50 % de desserte`, store: () => `Atteindre ${c.v} h d’autonomie moyenne des réservoirs, avec 40 % de desserte`, eco: () => `Mener au moins une action de protection sur ${c.v} captage${c.v > 1 ? 's' : ''}`, trust: () => `Atteindre ${c.v} d’adhésion moyenne` })[c.k]();
 
   function endYear(state, event, resp) {
     const y = evaluate(state, event, resp); y.before = state.money; y.contracts = []; y.left = [];
@@ -567,10 +641,7 @@
     }
     y.trustAfter = trust(state); y.scores.confiance = y.trustAfter;
     for (const a in AQUIFERS) state.aquifers[a] = clamp(state.aquifers[a] + clamp((1 - y.draw[a] / y.recharge[a]) * .3, -.2, .08) - (resp === 3 && y.draw[a] ? .05 : 0), .15, 1);
-    for (const s of state.sources) if (TYPES[s.type].raw) {
-      const drift = s.type === 'surface' ? .05 : state.bio ? .02 : nearCrops(s.at) ? .14 : .03;
-      s.q = clamp(s.q - drift * (s.prot ? 0 : 1) * clamp(1.3 - .15 * state.staff.qualite, .4, 1.3) + (s.prot ? .08 : 0), 1, 5);
-    }
+    for (const s of state.sources) if (TYPES[s.type].raw) s.w = age(s, s.w, { bio: state.bio, staff: state.staff.qualite });
     state.rend = clamp(state.rend - 1.5 + [0, .6, 1.3, 2.1][state.renew] + clamp((crew(state) - 1) * 2.2, -1.8, .8), 50, 90);
     state.loans = state.loans.map(l => ({ ...l, left: l.left - 1 })).filter(l => l.left > 0);
     state.year++;
@@ -598,7 +669,7 @@
         const towns = shuffle(TOWNS.slice(1), r), due = d => Math.min(turns - 1, i + d), m = t => k((220 + t.need * .22) / 10) * 10;
         offers.push({ k: 'town', v: towns[0].id, m: m(towns[0]), due: due(i ? 1 : 2) }, ...shuffle([
           { k: 'town', v: towns[1].id, m: m(towns[1]), due: due(2) }, { k: 'backup', v: Math.min(80, 30 + i * 7), m: 450, due: due(2) }, { k: 'leak', v: Math.min(88, 79 + i), m: 350, due: due(2) },
-          { k: 'river', v: 35, m: 420, due: due(3) }, { k: 'trust', v: 62, m: 350, due: due(2) }, { k: 'price', v: 215, m: 400, due: due(2) }, { k: 'store', v: 2500 + i * 500, m: 380, due: due(2) }], r).slice(0, 3));
+          { k: 'river', v: 35, m: 420, due: due(3) }, { k: 'trust', v: 62, m: 350, due: due(2) }, { k: 'price', v: 215, m: 400, due: due(2) }, { k: 'store', v: Math.min(20, 9 + i), m: 420, due: due(2) }, { k: 'eco', v: 1 + (i > 2) + (i > 5), m: 260, due: due(2) }], r).slice(0, 3));
         offers.forEach((o, n) => o.id = i + '.' + n);
       }
       out.push({ pair: r() < .5 ? [a, b] : [b, a], hit: end ? [a, b] : [hit], double: end, files: [files[i], ...(i < doubles ? [files[turns + i]] : [])], offers, rule: when.includes(i) ? rules[when.indexOf(i)] : null });
@@ -666,22 +737,28 @@
     if (crew(state0) < 1) turn.staff.exploitation++; else if (state0.staff.travaux < 6 && state0.money > 600) turn.staff.travaux++; else if (state0.staff.usagers < 4 && state0.money > 1200) turn.staff.usagers++;
     for (const o of y.offers) if (o.k === 'town' && TOWNS.find(t => t.id === o.v).need < 1600 && !turn.accept.length) turn.accept.push(o.id);
     const st = clone(state0); begin(st, y, turn);
+    const feed = (s, at, d) => {   // eau traitée : vers le réservoir du réseau le moins cher à atteindre, ou un réservoir à poser sur une conduite
+      const net = components(s.pipes), g = net.get(TOWNS[0].at), go = ok => route(at, ok, (a, b) => townAt[b] ? 1e6 : s.trt.has(edgeKey(a, b)) ? 20 : edgeCost(a, b)), out = [];
+      const old = go(i => net.get(i) === g && s.tanks.some(t => t.at === i)); if (old) out.push([{ t: 'pipe', p: old, d, b: 2 }]);
+      const fresh = go(i => net.get(i) === g && !townAt[i] && !'RL'.includes(TERRAIN[i]) && !s.sources.some(x => x.at === i) && !s.plants.some(x => x.at === i)); if (fresh && (!old || fresh.length < old.length)) out.push([{ t: 'res', at: fresh.at(-1), v: 2 }, { t: 'pipe', p: fresh, d, b: 2 }]);
+      return out.filter(x => !x.at(-1).p.some(i => townAt[i]));
+    };
     const link = (s, at) => { const net = components(s.pipes), g = net.get(TOWNS[0].at); return route(at, i => net.get(i) === g, (a, b) => edgeCost(a, b) * ('W'.includes(TERRAIN[b]) ? 1.3 : 1)); };
-    for (let step = 0; step < 8 && st.works < st.maxWorks; step++) {
+    for (let step = 0; step < 9 && turn.actions.length < 11 && st.works < st.maxWorks; step++) {
       const base = worth(st, evs), net = components(st.pipes), g = net.get(TOWNS[0].at), plans = [], waiting = new Set(st.contracts.map(c => c.v));
       for (const t of TOWNS) if (net.get(t.at) !== g) { const p = link(st, t.at); if (p) plans.push([{ t: 'pipe', p, d: t.need > 1200 ? 3 : 2 }]); }
       const L = links(st), dia = c => c > 2700 ? 3 : c > 1000 ? 2 : 1, busy = i => townAt[i] || st.plants.some(p => p.at === i) || st.tanks.some(t => t.at === i), cheap = (a, b) => edgeCost(a, b);
       for (const type of B.kinds) {
         const T = TYPES[type], aq = i => aquiferOf({ type, at: i }), taken = i => st.sources.filter(s => aquiferOf(s) === aq(i)).reduce((a, s) => a + s.cap, 0);
         const sites = [...TERRAIN].map((_, i) => i).filter(i => siteOk(type, i) && !st.sources.some(s => s.at === i) && !busy(i))
-          .map(i => [Math.min(...[...net.keys()].filter(x => net.get(x) === g).map(x => dist(x, i))) * 1.3 + (5 - rawQuality(type, i, st.year)) * 1.6 + (aq(i) ? 4 * taken(i) / AQUIFERS[aq(i)].recharge : 0), i]).sort((a, b) => a[0] - b[0]).slice(0, 2);
+          .map(i => [Math.min(...[...net.keys()].filter(x => net.get(x) === g).map(x => dist(x, i))) * 1.3 + (5 - classOf(rawWater(type, i, st.year))) * 1.6 + (aq(i) ? 4 * taken(i) / AQUIFERS[aq(i)].recharge : 0), i]).sort((a, b) => a[0] - b[0]).slice(0, 2);
         for (const [, i] of sites) for (const cap of [T.def, T.def / 2].map(c => Math.round(c / STEP) * STEP)) {
           const a = { t: 'src', k: type, at: i, cap };
-          if (!T.raw) { const p = net.get(i) === g ? null : link(st, i); plans.push(p ? [a, { t: 'pipe', p, d: dia(cap) }] : [a]); continue; }
-          const f = plantFor(st, rawQuality(type, i, st.year) - .4);
+          if (!T.raw) { for (const x of feed(st, i, dia(cap))) plans.push([a, ...x]); continue; }
+          const f = plantFor(st, Object.fromEntries(Object.entries(rawWater(type, i, st.year)).map(([x, v]) => [x, v * 1.15])));
           // Nouvelle usine sur place, ou sur la case libre la plus proche du réseau.
           const h = plantOk(i) ? i : neighbors(i).filter(n => plantOk(n) && !busy(n) && !st.sources.some(s => s.at === n)).sort((a, b) => dist(a, TOWNS[0].at) - dist(b, TOWNS[0].at))[0];
-          if (h !== undefined) { const p = net.get(h) === g ? null : link(st, h); plans.push([a, { t: 'plant', at: h, f, cap }, ...(h === i ? [] : [{ t: 'pipe', p: [i, h], d: dia(cap), b: 1 }]), ...(p ? [{ t: 'pipe', p, d: dia(cap) }] : [])]); }
+          if (h !== undefined) for (const x of feed(st, h, dia(cap))) plans.push([a, { t: 'plant', at: h, f, cap }, ...(h === i ? [] : [{ t: 'pipe', p: [i, h], d: dia(cap), b: 1 }]), ...x]);
           // Ou bien amener l'eau brute à l'usine existante la plus proche, agrandie.
           const p = route(i, n => st.plants.some(x => x.at === n), (a, b) => townAt[b] ? 1e6 : cheap(a, b)), o = p && st.plants.find(x => x.at === p.at(-1));
           if (o && !p.some(n => townAt[n])) plans.push([a, { t: 'pipe', p, d: dia(cap), b: 1 }, { t: 'up', at: o.at, cap: Math.min(PLANT.max, o.cap + cap), f: Math.max(o.f, f) }]);
@@ -692,13 +769,13 @@
         plans.push([{ t: 'up', at: p.at, cap: more, f }]);
         for (const s of L.feeds.get(p)) { const e = { t: 'ext', at: s.at, cap: Math.min(TYPES[s.type].max, s.cap + 1000) }; plans.push([e], [e, { t: 'up', at: p.at, cap: more, f }]); }
       }
-      const tight = [...flow(st, { summer: true, dem: t => t.ete }).load].map(([n, q]) => n[0] === 'b' ? [n.slice(1), q, st.raw, 1] : [n, q, st.pipes, 0]).filter(([e, q, m]) => q > SIZES[m.get(e)].cap * .97 && m.get(e) < 4).slice(0, 4);
+      const tight = [...flow(st, { summer: true, dem: t => t.ete }).load].map(([n, q]) => n[0] === 'b' ? [n.slice(1), q, st.raw, 1] : n[0] === 't' ? [n.slice(1), q, st.trt, 2] : [n, q, st.pipes, 0]).filter(([e, q, m]) => q > SIZES[m.get(e)].cap * .97 && m.get(e) < 4).slice(0, 4);
       for (const [e, , m, b] of tight) plans.push([{ t: 'pipe', p: e.split('-').map(Number), d: m.get(e) + 1, ...(b ? { b } : {}) }]);
-      const gain = v => { const now = cover(st); return [...net.keys()].filter(i => !st.sources.some(s => s.at === i) && !busy(i) && !'RL'.includes(TERRAIN[i]))
-        .map(i => { const c = cover({ ...st, tanks: [...st.tanks, { at: i, v }] }); return [TOWNS.reduce((s, t) => s + (c[t.id] - now[t.id]) * need(t, st), 0), i]; }).sort((a, b) => b[0] - a[0])[0]; };
-      for (const v of [1, 2, 3]) { const g = gain(v); if (g && g[0] > 200) plans.push([{ t: 'res', at: g[1], v }]); }
+      const now = autonomy(st).towns, gain = v => [...net.keys()].filter(i => !st.sources.some(s => s.at === i) && !busy(i) && !'RL'.includes(TERRAIN[i]))
+        .map(i => { const c = autonomy({ ...st, tanks: [...st.tanks, { at: i, v }] }).towns; return [TOWNS.reduce((s, t) => s + (Math.min(24, c[t.id]) - Math.min(24, now[t.id])) * t.pop, 0), i]; }).sort((a, b) => b[0] - a[0])[0];
+      for (const v of [2, 3, 4]) { const g = gain(v); if (g && g[0] > 5000) plans.push([{ t: 'res', at: g[1], v }]); }
       plans.push([{ t: 'leak' }]);
-      for (const s of st.sources) if (TYPES[s.type].raw && !s.prot) plans.push([{ t: 'prot', at: s.at }]);
+      for (const s of st.sources) if (TYPES[s.type].raw) for (const m of [1, 2]) if (!s.acts.includes(MEASURES[m].key)) plans.push([{ t: 'prot', at: s.at, m }]);
       let win = null;
       for (const p of plans) {
         const s = clone(st), m = s.money; if (p.some(a => apply(s, a).error)) continue;
@@ -720,7 +797,7 @@
   }
 
   const api = { COLS, ROWS, KM, TERRAIN, ALT, TOWNS, townAt, TYPES, PLANTS, PLANT, STEP, NEIGHBOUR, GRADE, COST, SIZES, TANKS, RENEW, AID, AID_PRICE, PRICE, LOANS, TEAMS, AQUIFERS, LEVELS, MODES, WEIGHTS, EVENTS, RESPONSES, RULES, FILES, BOTS, RIVER,
-    id, rc, neighbors, dist, edgeKey, siteOk, rawQuality, grade, plantOk, plantFor, plantCost, srcCost, extCost, upCost, limit, treat, links, inflow, outflow, aquiferOf, capacity, need, cover, PEAK, REACH, TURN, HOLD, crew, crewNeed, km, streets, components, routes, route, pathCost, edgeCost, onNetwork, isHard, debt, annuity, trust, aidOk, priceRange, clone,
+    id, rc, neighbors, dist, edgeKey, siteOk, rawWater, newWater, pressures, age, classOf, paramClass, worst, mix, PARAMS, MEASURES, HOURS, FULL, RIVER_LOW, supply, autonomy, duration, grade, plantOk, plantFor, plantCost, srcCost, extCost, upCost, limit, treat, links, inflow, outflow, aquiferOf, capacity, need, cover, PEAK, crew, crewNeed, km, streets, components, routes, route, pathCost, edgeCost, onNetwork, isHard, debt, annuity, trust, aidOk, priceRange, clone,
     initial, check, apply, begin, applyFile, takeTurn, evaluate, flow, endYear, schedule, pending, play, seasonScores, contractText, contractDone, botTurn, botGame };
   globalThis.Eau = api;
   if (typeof module !== 'undefined') module.exports = api;

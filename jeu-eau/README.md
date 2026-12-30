@@ -24,7 +24,7 @@ Pas de mot de passe par équipe : le jeu repose sur la confiance entre participa
 
 ## Règles
 
-Chaîne : captage (eau brute) → conduite d'eau brute → usine → conduite d'eau potable → communes. Une usine peut aussi se construire sur le captage.
+Chaîne : captage (eau brute) → usine → réservoir (obligatoire) → communes, avec trois réseaux de conduites distincts : eau brute, eau traitée, distribution. Une usine peut aussi se construire sur le captage.
 
 | Ressource | Investissement | Débit au choix | Délai | Point faible |
 |---|---|---|---|---|
@@ -34,18 +34,20 @@ Chaîne : captage (eau brute) → conduite d'eau brute → usine → conduite d'
 | Dessalement (eau potable) | 900 k€ + 2 200 €/(m³/j) | 1 000 à 9 000 | 2 ans | 3,6 kWh/m³ |
 | Achat au voisin (eau potable) | 400 k€ + 200 €/(m³/j) | 500 à 3 500 au total | 1 an | 0,95 €/m³, réduit en sécheresse |
 
-| Filière d'usine | Classes gagnées | Investissement | Exploitation |
+| Filière d'usine | Ce qu'elle retire | Investissement | Exploitation |
 |---|---|---|---|
-| Désinfection | 0 | 50 k€ + 40 €/(m³/j) | 0,02 €/m³ |
-| Filtration | 1 | 250 k€ + 400 €/(m³/j) | 0,10 €/m³ |
-| Charbon actif | 2 | 400 k€ + 700 €/(m³/j) | 0,18 €/m³ |
-| Membranes | 4 | 700 k€ + 1 100 €/(m³/j) | 0,34 €/m³ |
+| Désinfection | bactéries | 50 k€ + 40 €/(m³/j) | 0,02 €/m³ |
+| Filtration | + turbidité, 40 % des pesticides | 250 k€ + 400 €/(m³/j) | 0,10 €/m³ |
+| Charbon actif | + 90 % des pesticides, 80 % des PFAS | 400 k€ + 700 €/(m³/j) | 0,18 €/m³ |
+| Membranes | + 80 % des nitrates | 700 k€ + 1 100 €/(m³/j) | 0,34 €/m³ |
 
 - **Agrandissements** : captages et usines s'agrandissent plus tard, avec 20 % de surcoût et une part fixe. Une usine peut changer de filière dans le même chantier.
 - **Conduites** : DN125, 200, 300, 400, de 170 à 520 € par mètre posé, plus le relief, la rivière et les zones humides. Un tronçon = 2 km.
-- **Qualité** : une lettre de A à E pour l'eau brute, la même échelle pour l'eau traitée et l'eau au robinet. L'usine reçoit la moyenne de ses captages et gagne les classes de sa filière. Il faut livrer du A ou du B. L'eau brute se dégrade, vite près des cultures.
+- **Qualité** : cinq polluants, comparés aux limites françaises au robinet : nitrates 50 mg/L, pesticides 0,5 µg/L, PFAS 0,1 µg/L, turbidité 1 NFU, bactéries 0. La lettre, de A à E, est celle du plus mauvais. A ou B = conforme. L'usine reçoit le mélange de ses captages.
+- **Écologie des captages** : cultures, industrie et villes voisines font monter les polluants chaque année. Quatre actions, sans chantier : périmètre de protection, contrats agricoles, haies et zones humides, station d'alerte.
 - **Été** : quatre mois de pointe, moins d'eau en rivière.
-- **Réservoirs** : un réservoir couvre trois fois son volume en besoin quotidien, pour les communes à 8 km de conduite au plus et 60 m plus hautes que lui au plus. Le besoin non couvert exige 35 % de débit en plus (heure de pointe). Pendant une panne, une rupture ou une crue, il tient 70 % du besoin couvert.
+- **Réservoirs** : autonomie = volume / consommation des communes desservies, en heures. Une commune répartit sa consommation entre les réservoirs de son réseau, selon leur volume et leur distance. Sous 8 h, l'heure de pointe exige jusqu'à 35 % de débit en plus.
+- **Coupures** : panne d'usine (22 h de référence), rupture de conduite (16 h), crue (36 h), coupure électrique (20 h), pollution accidentelle (30 h). La durée réelle dépend du niveau, de l'année et des agents d'exploitation. Une commune manque d'eau quand ses réservoirs sont vides. Sans électricité, seuls comptent ceux qui la dominent, à 60 m près.
 - **Nappes** : trois stocks partagés. Au-delà de la recharge le niveau baisse ; sous 60 % les forages perdent du débit.
 - **Communes** : chacune a son adhésion et son prix toléré. Sous 12, elle quitte le syndicat trois ans.
 - **Finances** : compte d'exploitation, emprunts sur 10 à 30 ans refusés au-delà de 12 ans de désendettement, aides de l'Agence de l'eau sous conditions.

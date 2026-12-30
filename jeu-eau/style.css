@@ -113,3 +113,6 @@ table{border-collapse:collapse;width:100%}td{padding:6px 4px;border-top:1px soli
 #panel .src{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}#panel .src .small{margin-inline-start:auto}#panel .src .bar,#panel .src .seg{flex:1 0 100%}#panel .src .bar{height:8px}
 @media(max-width:600px){#tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .seg:has([data-pf]),.seg:has([data-upf]:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.sheet{width:100%;font-size:14px;border-collapse:collapse}.sheet th{font-size:12.5px;text-align:start;color:var(--soft);font-weight:600;padding:2px 4px 4px 0}.sheet td{padding:4px 4px 4px 0;text-align:start;border-top:1px solid var(--line);white-space:nowrap}.sheet small{color:var(--soft);font-size:12px}
+.press{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}.press small{font-size:13px;color:var(--soft)}.press .bar{height:7px}
+.pick.dim polygon{fill-opacity:.12;stroke-opacity:.5}
