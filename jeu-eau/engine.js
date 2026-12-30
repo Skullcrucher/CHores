@@ -114,7 +114,7 @@
     calme: { name: 'Année calme', text: 'Pluies normales, pas d’incident : le réseau tourne comme prévu.', hint: 'Rien à craindre.', cost: 0 },
     subvention: { name: 'Plan national pour l’eau', text: 'Votre dossier est retenu : 400 k€ de plus.', hint: '400 k€ en plus.', cost: -400 },
     secheresse: { name: 'Sécheresse', text: 'La rivière est au plus bas, les alluvions suivent, le voisin garde son eau.', hint: 'Rivière et alluvions s’épuisent, le voisin réduit ses ventes.', cost: 40 },
-    crue: { name: 'Crue de la rivière', text: 'Captages alluviaux noyés, conduites traversant la rivière coupées, eau trouble.', hint: 'Captages alluviaux et traversées de rivière coupés.', cost: 220 },
+    crue: { name: 'Crue de la rivière', text: 'Captages alluviaux noyés, conduites traversant la rivière coupées.', hint: 'Captages alluviaux et traversées de rivière coupés.', cost: 220 },
     pollution: { name: 'Pesticides dans l’eau brute', text: 'Tout captage sans périmètre ni contrats agricoles, dont l’usine n’a ni charbon actif ni membranes est fermé.', hint: 'Ferme les captages sans périmètre ni contrats agricoles, sauf si leur usine a du charbon actif ou des membranes.', cost: 60 },
     canicule: { name: 'Canicule et afflux touristique', text: 'La demande s’envole, surtout à Port-Sablon.', hint: 'Forte hausse de la demande, surtout à Port-Sablon.', cost: 30 },
     energie: { name: 'Flambée de l’électricité', text: 'Le kilowattheure double presque, toute l’année.', hint: 'Facture d’électricité en forte hausse.', cost: 0 },
