@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert');
 const E = require('../engine.js'), S = require('../store.js');
-const SE = (seed, o) => ({ v: 5, name: 'Été', seed, total: 10, start: '2027-01-04', weekends: false, pace: 'jour', level: 'confirme', ...o });
+const SE = (seed, o) => ({ v: 6, name: 'Été', seed, total: 10, start: '2027-01-04', weekends: false, pace: 'jour', level: 'confirme', ...o });
 const bot = (s, b, n = 10) => { let t = [], i = 0; for (t of E.botGame(s, b)) if (++i >= n) break; return t; };
 const rich = (s = E.initial()) => { s.money = 1e5; s.maxWorks = 99; return s; };
 const at = n => E.TOWNS.find(t => t.id === n).at, OLD = E.id(5, 7), FAB = E.id(5, 8), TANK = E.id(4, 10), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
@@ -17,8 +17,8 @@ test('calendrier cohérent, double crise finale annoncée', () => {
   }
 });
 test('décisions illégales refusées', () => {
-  const s = rich(), bad = [null, { t: 'src', k: 'dessalement', at: 30, cap: 3000 }, { t: 'src', k: '__proto__', at: 5, cap: 1000 }, { t: 'src', k: 'nappe', at: site('nappe') }, { t: 'src', k: 'nappe', at: site('nappe'), cap: 9000 }, { t: 'src', k: 'nappe', at: site('nappe'), cap: 1001 }, { t: 'plant', at: OLD, f: 2, cap: 2000 }, { t: 'plant', at: FAB, f: 2, cap: 2000 }, { t: 'plant', at: site('nappe'), f: 7, cap: 2000 }, { t: 'plant', at: at('roche'), f: 2, cap: 2000 }, { t: 'ext', at: OLD, cap: 4000 }, { t: 'ext', at: FAB, cap: 5000 }, { t: 'pipe', p: [E.id(5, 8), at('montrive')], d: 2, b: 1 }, { t: 'pipe', p: [1, 80], d: 2 },
-    { t: 'pipe', p: [30, 31], d: 9 }, { t: 'pipe', p: [30, 31] }, { t: 'res', at: 0, v: 1 }, { t: 'res', at: E.id(5, 8), v: 7 }, { t: 'prot', at: 5 }, { t: 'up', at: FAB, f: 1, cap: 5000 }, { t: 'up', at: FAB, f: 2, cap: 4000 }, { t: 'up', at: FAB, f: 9, cap: 4000 }, { t: 'loan', m: 1e9, y: 10 }, { t: 'zz' }];
+  const s = rich(), bad = [null, { t: 'src', k: 'dessalement', at: 30, cap: 3000 }, { t: 'src', k: '__proto__', at: 5, cap: 1000 }, { t: 'src', k: 'nappe', at: site('nappe') }, { t: 'src', k: 'nappe', at: site('nappe'), cap: 9000 }, { t: 'src', k: 'nappe', at: site('nappe'), cap: 1001 }, { t: 'plant', at: OLD, f: 2, cap: 2000 }, { t: 'plant', at: FAB, f: 2, cap: 2000 }, { t: 'plant', at: site('nappe'), f: 64, cap: 2000 }, { t: 'plant', at: at('roche'), f: 2, cap: 2000 }, { t: 'ext', at: OLD, cap: 4000 }, { t: 'ext', at: FAB, cap: 5000 }, { t: 'pipe', p: [E.id(5, 8), at('montrive')], d: 2, b: 1 }, { t: 'pipe', p: [1, 80], d: 2 },
+    { t: 'pipe', p: [30, 31], d: 9 }, { t: 'pipe', p: [30, 31] }, { t: 'res', at: 0, v: 1 }, { t: 'res', at: E.id(5, 8), v: 7 }, { t: 'prot', at: 5 }, { t: 'up', at: FAB, f: 1, cap: 5000 }, { t: 'up', at: FAB, f: 7, cap: 4000 }, { t: 'up', at: FAB, f: 15, cap: 3000 }, { t: 'up', at: FAB, f: 8, cap: 4000 }, { t: 'loan', m: 1e9, y: 10 }, { t: 'zz' }];
   for (const a of bad) assert.ok(E.apply(s, a).error, JSON.stringify(a));
   assert.equal(s.money, 1e5);
 });
@@ -61,7 +61,7 @@ test('captage en chantier : rien avant l’année prévue', () => {
 });
 test('traitement insuffisant : eau non conforme, corrigée par la modernisation', () => {
   const s = rich(); s.sources[0].w.p = 1.5; const a = E.evaluate(s); assert.ok(a.scores.qualite < 40 && a.winter.tap.montrive.p > .5 && E.classOf(a.winter.tap.montrive) < E.limit(s));
-  assert.ok(!E.apply(s, { t: 'up', at: FAB, f: 3, cap: 4000 }).error); assert.ok(E.evaluate(s).scores.qualite > a.scores.qualite + 30);
+  assert.ok(!E.apply(s, { t: 'up', at: FAB, f: 15, cap: 4000 }).error); assert.ok(E.evaluate(s).scores.qualite > a.scores.qualite + 30);
 });
 test('protéger arrête la dégradation, une nappe trop pompée baisse', () => {
   const s = rich(), t = rich(); for (const m of [1, 2, 3]) assert.ok(!E.apply(t, { t: 'prot', at: OLD, m }).error); for (const x of [s, t]) for (let i = 0; i < 5; i++) E.endYear(x, ['calme'], 0);
@@ -95,7 +95,7 @@ test('équilibre : le jeu punit l’inaction et ne se gagne pas tout seul', () =
 test('codes d’équipe : aller-retour, code abîmé, contenu hostile', () => {
   const season = SE('abc'), team = { id: 'tabcd', name: 'Équipe <b>', color: '#112233', turns: bot(season, 'mixte', 6) }, o = S.decode(S.encode({ season, team }));
   assert.equal(o.season.name, 'Été'); assert.equal(E.play(o.season, o.team.turns).total, E.play(season, team.turns).total);
-  assert.equal(S.decode('EAU5.abc'), null); assert.equal(S.decode('rien'), null); assert.equal(S.cleanTeam('tabcd', { name: 'x', color: '"><script>' }).color, '#ff6a4d');
+  assert.equal(S.decode('EAU6.abc'), null); assert.equal(S.decode('rien'), null); assert.equal(S.cleanTeam('tabcd', { name: 'x', color: '"><script>' }).color, '#ff6a4d');
   const bad = S.cleanTeam('tabcd', { name: 'x', turns: [{ actions: [{ t: 'pipe', p: [{}, 'a'], d: 'x' }, { t: 'src', k: 'nappe', at: 3, cap: 'constructor' }, { t: 'plant', at: 58, f: {}, cap: 1e12 }, { t: 'up', at: 73, f: -1, cap: -5 }, 5], prio: [1], price: 'NaN', renew: 'toString', staff: { travaux: -5 }, modes: { 72: 'valueOf' }, accept: [{}], choice: [1e9, null], resp: 77 }, null, 4] });
   assert.doesNotThrow(() => E.play(season, bad.turns));
 });
@@ -133,14 +133,17 @@ test('la station d’alerte limite la pollution accidentelle', () => {
 });
 test('polluants : limites légales au bord de la classe B, chaque filière a son rôle', () => {
   for (const [k, P] of Object.entries(E.PARAMS)) if (k !== 'b') assert.equal(E.paramClass(k, P.max), 3.5);
-  const w = { n: 80, p: .9, f: .2, t: 20, b: 3000 }; assert.equal(E.treat(w, 1).b, 0); assert.ok(E.treat(w, 2).t < 1 && E.treat(w, 2).p > .5); assert.ok(E.treat(w, 3).p < .5 && E.treat(w, 3).f < .1 && E.treat(w, 3).n === 80); assert.equal(E.plantFor(rich(), w), 4);
+  const w = { n: 80, p: .9, f: .2, t: 20, b: 3000 }, st = rich(), T = f => E.treat(w, f), low = { n: 10, p: .05, f: .01, t: .6, b: 90 };
+  assert.ok(T(1).t > 1 && T(2).t > 1 && T(3).t < 1, 'floculation et sable vont ensemble'); assert.ok(T(4).b < 1 && T(35).b < 1 && T(32).b > 1, 'UV inefficaces dans une eau trouble'); assert.ok(T(8).p < .5 && T(8).f < .1 && T(8).b === 3000 && T(47).n === 80); assert.ok(T(16).n < 50);
+  assert.ok(E.classOf(T(3)) < 3.5, 'sans désinfection, non conforme'); assert.ok(E.plantFor(st, w) & 16); assert.equal(E.plantFor(st, low), 32); assert.equal(E.plantFor(st, low, 7), 7);
+  for (let f = 1; f < 64; f++) assert.equal(E.PLANTS[f].steps.reduce((a, x) => a + x.id, 0), f);
 });
 test('sans usine, un captage ne livre rien ; une usine sur place ou une conduite d’eau brute suffit', () => {
   const s = rich(), i = E.id(4, 9), before = E.flow(s).served.montrive; assert.ok(before < 1);
   assert.ok(!E.apply(s, { t: 'src', k: 'alluviale', at: i, cap: 2000 }).error); assert.equal(E.flow(s).served.montrive, before);
-  const a = E.clone(s), b = E.clone(s); assert.ok(!E.apply(a, { t: 'plant', at: i, f: 1, cap: 2000 }).error); assert.ok(E.flow(a).served.montrive > before);
+  const a = E.clone(s), b = E.clone(s); assert.ok(!E.apply(a, { t: 'plant', at: i, f: 32, cap: 2000 }).error); assert.ok(E.flow(a).served.montrive > before);
   assert.ok(!E.apply(b, { t: 'pipe', p: [i, FAB], d: 3, b: 1 }).error); assert.equal(E.links(b).to.get(b.sources[1]).length, 1);
-  assert.ok(Math.abs(E.flow(b).served.montrive - before) < .01, 'usine déjà à saturation'); assert.ok(!E.apply(b, { t: 'up', at: FAB, f: 2, cap: 6000 }).error); assert.ok(E.flow(b).served.montrive > before);
+  assert.ok(Math.abs(E.flow(b).served.montrive - before) < .01, 'usine déjà à saturation'); assert.ok(!E.apply(b, { t: 'up', at: FAB, f: 7, cap: 6000 }).error); assert.ok(E.flow(b).served.montrive > before);
 });
 test('agrandir coûte plus cher que voir grand dès le départ, mais reste possible', () => {
   const s = rich(), i = site('nappe'); E.apply(s, { t: 'src', k: 'nappe', at: i, cap: 1000 }); const e = E.check(s, { t: 'ext', at: i, cap: 2000 }).gross;

@@ -34,16 +34,20 @@ Chaîne : captage (eau brute) → usine → réservoir (obligatoire) → commune
 | Dessalement (eau potable) | 900 k€ + 2 200 €/(m³/j) | 1 000 à 9 000 | 2 ans | 3,6 kWh/m³ |
 | Achat au voisin (eau potable) | 400 k€ + 200 €/(m³/j) | 500 à 3 500 au total | 1 an | 0,95 €/m³, réduit en sécheresse |
 
-| Filière d'usine | Ce qu'elle retire | Investissement | Exploitation |
-|---|---|---|---|
-| Désinfection | bactéries | 50 k€ + 40 €/(m³/j) | 0,02 €/m³ |
-| Filtration | + turbidité, 40 % des pesticides | 250 k€ + 400 €/(m³/j) | 0,10 €/m³ |
-| Charbon actif | + 90 % des pesticides, 80 % des PFAS | 400 k€ + 700 €/(m³/j) | 0,18 €/m³ |
-| Membranes | + 80 % des nitrates | 700 k€ + 1 100 €/(m³/j) | 0,34 €/m³ |
+Une usine combine une à six étapes, traversées dans cet ordre :
 
-- **Agrandissements** : captages et usines s'agrandissent plus tard, avec 20 % de surcoût et une part fixe. Une usine peut changer de filière dans le même chantier.
+| Étape | Polluants retirés | Investissement | Exploitation |
+|---|---|---|---|
+| Chaux et floculation | turbidité 85 %, bactéries 70 %, pesticides 10 % | 90 k€ + 120 €/(m³/j) | 0,035 €/m³ |
+| Filtre à sable | turbidité 85 %, bactéries 60 % | 90 k€ + 130 €/(m³/j) | 0,02 €/m³ |
+| Ozone | bactéries 99,99 %, pesticides 50 % | 110 k€ + 150 €/(m³/j) | 0,045 €/m³ |
+| Charbon actif | pesticides 85 %, PFAS 80 % | 150 k€ + 300 €/(m³/j) | 0,07 €/m³ |
+| Membranes | nitrates 80 %, pesticides et PFAS 95 %, turbidité 98 %, bactéries 99,99 % | 450 k€ + 800 €/(m³/j) | 0,26 €/m³ |
+| Ultraviolets | bactéries 99,99 %, si l'eau est à 1 NFU au plus (90 % sinon) | 40 k€ + 40 €/(m³/j) | 0,015 €/m³ |
+
+- **Agrandissements** : captages et usines s'agrandissent plus tard, avec 20 % de surcoût et une part fixe. Une usine peut gagner des étapes de traitement dans le même chantier, jamais en perdre.
 - **Conduites** : DN125, 200, 300, 400, de 170 à 520 € par mètre posé, plus le relief, la rivière et les zones humides. Un tronçon = 2 km.
-- **Qualité** : cinq polluants, comparés aux limites françaises au robinet : nitrates 50 mg/L, pesticides 0,5 µg/L, PFAS 0,1 µg/L, turbidité 1 NFU, bactéries 0. À l'écran, chacun a un nom simple (engrais, pesticides, produits chimiques, boue, microbes) et un visage : vert sous la limite, orange un peu trop, rouge beaucoup trop. Les chiffres se déplient. Chaque usine montre l'eau qui entre et l'eau qui sort. La lettre, de A à E, est celle du plus mauvais. A ou B = conforme. L'usine reçoit le mélange de ses captages.
+- **Qualité** : cinq polluants, comparés aux limites françaises au robinet : nitrates 50 mg/L, pesticides 0,5 µg/L, PFAS 0,1 µg/L, turbidité 1 NFU, bactéries 0. À l'écran, un visage par paramètre : vert sous la limite, orange au-dessus, rouge très au-dessus. Les chiffres se déplient. Chaque usine montre l'eau qui entre et l'eau qui sort. La lettre, de A à E, est celle du plus mauvais. A ou B = conforme. L'usine reçoit le mélange de ses captages.
 - **Écologie des captages** : cultures, industrie et villes voisines font monter les polluants chaque année. Quatre actions, sans chantier : périmètre de protection, contrats agricoles, haies et zones humides, station d'alerte.
 - **Été** : quatre mois de pointe, moins d'eau en rivière.
 - **Réservoirs** : autonomie = volume / consommation des communes desservies, en heures. Une commune répartit sa consommation entre les réservoirs de son réseau, selon leur volume et leur distance. Sous 8 h, l'heure de pointe exige jusqu'à 35 % de débit en plus.

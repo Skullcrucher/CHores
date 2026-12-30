@@ -28,11 +28,11 @@
   // ---------- État ----------
   let store = null, storeState = { season: null, teams: {} }, storeMsg = '', storeReady = false;
   let mode = 'train', view = 'carte', me = null, visit = null;
-  let train = ls.get('train5', null);
+  let train = ls.get('train6', null);
   if (!train || !Array.isArray(train.turns)) train = { seed: 'vallee-1', level: 'confirme', turns: [] };
   let draft = null, base = null, cur = null, startEval = null;   // brouillon de l'année, état avant et après brouillon
   const caps = Object.fromEntries(Object.entries(E.TYPES).map(([k, t]) => [k, t.def]));
-  let tool = null, kind = 'alluviale', sel = null, from = null, to = null, size = 2, tank = 2, raw = 0, pf = 0, pcap = E.PLANT.def, up = null, loan = { m: 1500, y: 20 }, opts = [], pickRoute = 0, tab = 'conseil';
+  let tool = null, kind = 'alluviale', sel = null, from = null, to = null, size = 2, tank = 2, raw = 0, pf = null, pcap = E.PLANT.def, up = null, loan = { m: 1500, y: 20 }, opts = [], pickRoute = 0, tab = 'conseil';
   let cal = [], wait = false;   // wait : une crise attend la riposte de l'équipe
 
   const TRAIN = () => ({ name: 'Entraînement ' + E.LEVELS[train.level].name.toLowerCase(), seed: train.seed, level: train.level, total: 10, pace: 'libre' });
@@ -42,7 +42,7 @@
   const over = () => { const s = season(), t = myTeam(); return !!t && t.turns.length >= s.total && !E.pending(s, t.turns); };
   const settled = (s, t) => E.pending(s, t.turns) ? t.turns.slice(0, -1) : t.turns;
   const canPlay = () => { const s = season(), t = myTeam(); return !visit && t && !wait && t.turns.length < Math.min(s.total, opened(s)); };
-  const draftKey = () => 'draft5.' + (mode === 'train' ? 'train.' + train.seed : storeState.season.seed + '.' + me);
+  const draftKey = () => 'draft6.' + (mode === 'train' ? 'train.' + train.seed : storeState.season.seed + '.' + me);
 
   const newDraft = year => ({ year, choice: [], accept: [], actions: [], modes: {}, price: base.state.price, renew: base.state.renew, staff: { ...base.state.staff }, prio: [...base.state.prio] });
   function rebuild() {
@@ -135,7 +135,7 @@
     }[s.type];
     return ring + art + (on ? '' : flag(x, y, why));
   }
-  const plantArt = (p, x, y, why) => { const b = '#fffaf0', d = '#063d47'; return `<path d="M${x - 17} ${y + 12}v-18l11 6v-6l11 6v-6l12 6v12z" fill="${b}" stroke="${d}" stroke-width="2" stroke-linejoin="round"/><path d="M${x + 9} ${y - 4}v-15h7v19z" fill="#0f7f8c" stroke="${d}" stroke-width="2"/>${Array.from({ length: p.f }, (_, n) => `<path d="M${x - 13 + n * 7} ${y + 5}h4v4h-4z" fill="#0f7f8c"/>`).join('')}` + flag(x, y, why); };
+  const plantArt = (p, x, y, why) => { const b = '#fffaf0', d = '#063d47'; return `<path d="M${x - 17} ${y + 12}v-18l11 6v-6l11 6v-6l12 6v12z" fill="${b}" stroke="${d}" stroke-width="2" stroke-linejoin="round"/><path d="M${x + 9} ${y - 4}v-15h7v19z" fill="#0f7f8c" stroke="${d}" stroke-width="2"/>${E.PLANTS[p.f].steps.map((_, n) => `<path d="M${x - 14 + n * 5} ${y + 5}h3v4h-3z" fill="#0f7f8c"/>`).join('')}` + flag(x, y, why); };
   const flag = (x, y, why) => why ? `<rect x="${x + 13 - why.length * 4}" y="${y - 23}" width="${why.length * 8 + 8}" height="17" rx="8.500" fill="${why === '!' ? '#b93419' : '#063d47'}" stroke="#fff" stroke-width="2"/><text x="${x + 17}" y="${y - 10}" font-size="12" fill="#fff">${why}</text>` : '';
   // Pastille de qualité : la même lettre et la même couleur partout, de A (excellente) à E (mauvaise).
   const QC = { A: '#1d7a4c', B: '#4f7d1f', C: '#a35c00', D: '#c2410c', E: '#9b1c1c' };
@@ -199,14 +199,13 @@
   // Réglage d'un débit, par pas de 250 et de 1 000 m³/jour.
   const stepper = (key, v, lo, hi) => `<div class="step cap" role="group" aria-label="Débit">${[-1000, -250].map(d => `<button data-cap="${key}" data-by="${d}"${v <= lo ? ' disabled' : ''}>−${nf(-d, 0)}</button>`).join('')}<b class="big">${nf(v, 0)}<small> m³/jour</small></b>${[250, 1000].map(d => `<button data-cap="${key}" data-by="${d}"${v >= hi ? ' disabled' : ''}>+${nf(d, 0)}</button>`).join('')}</div>`;
   const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const FIL = { 1: E.PLANTS[1], 2: E.PLANTS[2], 3: E.PLANTS[3], 4: E.PLANTS[4] };
   const passes = q => q !== null && E.classOf(q) >= E.limit(cur) - 1e-9;
   // Fiche d'analyse : cinq polluants, leur limite légale au robinet et, pour un captage, où ils vont en cinq ans.
   const val = (k, v) => { const P = E.PARAMS[k]; return v > 0 && v < 10 ** -P.dec ? '< ' + nf(10 ** -P.dec, 3) : nf(v, P.dec); };
   const later = (s, n = 5, acts = s.acts) => { let w = s.w; for (let i = 0; i < n; i++) w = E.age({ ...s, acts }, w, { bio: cur.bio, staff: cur.staff.qualite }); return w; };
-  // Trois visages : content (assez propre pour boire), inquiet, fâché. Les chiffres restent disponibles, repliés.
-  const mood = (k, v) => { const c = E.paramClass(k, v); return c >= E.limit(cur) - 1e-9 ? 0 : c >= 2.5 ? 1 : 2; };
-  const FACE = [['#1d7a4c', 'M10 19q6 6 12 0', 'Très peu'], ['#c77700', 'M10.500 21h11', 'Un peu trop'], ['#b3261e', 'M10 23q6-7 12 0', 'Beaucoup trop']];
+  // Trois visages : sous la limite, au-dessus, très au-dessus. Les chiffres restent disponibles, repliés.
+  const mood = (k, w) => { const c = k === 'b' ? w.b < 1 ? 5 : Math.min(3, E.paramClass(k, w.b)) : E.paramClass(k, w[k], w.out); return c >= E.limit(cur) - 1e-9 ? 0 : c >= 2.5 ? 1 : 2; };
+  const FACE = [['#1d7a4c', 'M10 19q6 6 12 0', 'Faible'], ['#c77700', 'M10.500 21h11', 'Élevé'], ['#b3261e', 'M10 23q6-7 12 0', 'Critique']];
   const face = (m, title = FACE[m][2]) => `<svg class="face" viewBox="0 0 32 32" role="img" aria-label="${title}"><title>${title}</title><circle cx="16" cy="16" r="15" fill="${FACE[m][0]}"/><circle cx="11" cy="12.500" r="2.200" fill="#fff"/><circle cx="21" cy="12.500" r="2.200" fill="#fff"/><path d="${FACE[m][1]}" fill="none" stroke="#fff" stroke-width="2.800" stroke-linecap="round"/></svg>`;
   const PIC = {
     n: '<path d="M9 28V12h14v16z" fill="#c98f16"/><path d="M9 12l3-5h8l3 5z" fill="#8a5a2b"/><path d="M16 25v-7m0 3q-4 0-4-4 4 0 4 4zm0-1q4 0 4-4-4 0-4 4z" stroke="#fff" stroke-width="1.500" fill="#fff"/>',
@@ -216,18 +215,30 @@
     b: '<circle cx="16" cy="16" r="8" fill="#3f9a4a"/><path d="M16 8V3m0 26v-5M8 16H3m26 0h-5M10 10 7 7m18 18-3-3M22 10l3-3M7 25l3-3" stroke="#3f9a4a" stroke-width="3" stroke-linecap="round"/><circle cx="13" cy="15" r="1.800" fill="#fff"/><circle cx="19" cy="17" r="1.800" fill="#fff"/>'
   };
   const pic = k => `<svg class="pic" viewBox="0 0 32 32" aria-hidden="true">${PIC[k]}</svg>`;
-  const figures = cols => `<details class="fig"><summary>Voir les chiffres</summary><table><thead><tr><th></th>${cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Limite</th></tr></thead><tbody>${Object.entries(E.PARAMS).map(([k, P]) => `<tr><td>${P.sci}</td>${cols.map(c => `<td>${val(k, c[1][k])}</td>`).join('')}<td>${nf(P.max, 2)} ${P.unit}</td></tr>`).join('')}</tbody></table></details>`;
-  const rows = f => `<ul class="kid">${Object.entries(E.PARAMS).map(([k, P]) => `<li>${pic(k)}<b>${P.name}</b>${f(k)}</li>`).join('')}</ul>`;
-  const word = (k, v) => v === 0 ? 'Zéro' : FACE[mood(k, v)][2];
-  // Une eau : un visage par polluant, et pour un captage le visage prévu dans cinq ans.
-  const duo = (k, a, b, A, B) => `<span class="flowio">${face(mood(k, a[k]), A + ' : ' + word(k, a[k]))}<i>→</i>${face(mood(k, b[k]), B + ' : ' + word(k, b[k]))}</span>`;
-  const legend = `<p class="legend">${[0, 1, 2].map(m => `<span>${face(m)}${FACE[m][2].toLowerCase()}</span>`).join('')}</p>`;
-  const sheet = (w, next) => (next ? '<div class="io"><p><b>Aujourd’hui</b></p><i>→</i><p><b>Dans 5 ans</b></p></div>' : '') + rows(k => next ? duo(k, w, next, 'Aujourd’hui', 'Dans 5 ans') : `<span>${face(mood(k, w[k]))}${word(k, w[k])}</span>`) + (next ? legend : '') + figures([['Mesure', w], ...(next ? [['Dans 5 ans', next]] : [])]);
-  // Une usine : l'eau qui entre, l'eau qui sort.
-  const inout = (q, f) => { if (!q) return ''; const o = E.treat(q, f); return `<div class="io"><p><b>Entrée</b>${qtag(q)}</p><i>→</i><p><b>Sortie</b>${qtag(o)}</p></div>` + rows(k => duo(k, q, o, 'Entrée', 'Sortie')) + legend + (passes(o) ? '<p class="ok">L’eau qui sort est bonne à boire.</p>' : `<p class="warn">Pas encore bonne à boire : ${E.PARAMS[E.worst(o)].name.toLowerCase()}. Il faut : ${E.PLANTS[E.plantFor(cur, q)].name.toLowerCase()}.</p>`) + figures([['Entrée', q], ['Sortie', o]]); };
+  const figures = cols => `<details class="fig"><summary>Voir les chiffres</summary><table><thead><tr><th></th>${cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Limite</th></tr></thead><tbody>${Object.entries(E.PARAMS).map(([k, P]) => `<tr><td>${P.name}</td>${cols.map(c => `<td>${val(k, c[1][k])}</td>`).join('')}<td>${nf(P.max, 2)} ${P.unit}</td></tr>`).join('')}</tbody></table></details>`;
+  const rows = (f, sub) => `<ul class="kid">${Object.entries(E.PARAMS).map(([k, P]) => `<li>${pic(k)}<b>${P.name}${sub ? `<small>${sub(k)}</small>` : ''}</b>${f(k)}</li>`).join('')}</ul>`;
+  const word = (k, w) => FACE[mood(k, w)][2];
+  const duo = (k, a, b, A, B) => `<span class="flowio">${face(mood(k, a), A + ' : ' + word(k, a))}<i>→</i>${face(mood(k, b), B + ' : ' + word(k, b))}</span>`;
+  const legend = `<p class="legend">${['sous la limite', 'au-dessus', 'très au-dessus'].map((t, m) => `<span>${face(m)}${t}</span>`).join('')}</p>`;
+  const sheet = (w, next) => (next ? '<div class="io"><p><b>Aujourd’hui</b></p><i>→</i><p><b>Dans 5 ans</b></p></div>' : '') + rows(k => next ? duo(k, w, next, 'Aujourd’hui', 'Dans 5 ans') : `<span>${face(mood(k, w))}${word(k, w)}</span>`) + (next ? legend : '') + figures([['Mesure', w], ...(next ? [['Dans 5 ans', next]] : [])]);
+  const cutText = v => v < .001 ? '−99,9 %' : '−' + nf((1 - v) * 100, 0) + ' %', low = P => P.name === 'PFAS' ? P.name : P.name.toLowerCase();
+  // Une usine : l'eau qui entre, l'eau qui sort, et quelles étapes agissent sur chaque polluant.
+  const inout = (q, f) => {
+    if (!q) return ''; const o = E.treat(q, f), S = E.PLANTS[f].steps, bad = Object.entries(E.PARAMS).filter(([k]) => mood(k, o)).map(([, P]) => low(P));
+    return `<div class="io"><p><b>Entrée</b>${qtag(q)}</p><i>→</i><p><b>Sortie</b>${qtag(o)}</p></div>` + rows(k => duo(k, q, o, 'Entrée', 'Sortie'), k => { const by = S.filter(x => k in x.keep); return by.length ? `${cutText(o[k] / (q[k] || 1))} : ${by.map(x => x.short.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())).join(', ')}` : 'non traité'; }) + legend
+      + (bad.length ? `<p class="warn">Eau non conforme : ${bad.join(', ')}.${S.some(x => x.id === 32) && !(f & 20) && o.b >= 1 && o.t > 1 ? ' L’eau est trop trouble pour les UV.' : ''}</p>` : '<p class="ok">Eau conforme à la sortie.</p>') + figures([['Entrée', q], ['Sortie', o]]);
+  };
+  // Choix des étapes. from : étapes déjà en place, qu'on ne retire pas.
+  function stages(attr, f, cap, q, from = 0) {
+    const best = q ? E.plantFor(cur, q, from) : 0;
+    return `<div class="stages">${E.STAGES.filter(T => !(from & T.id)).map(T => { const n = E.STAGES.indexOf(T), on = !!(f & T.id);
+      return `<button class="stage" data-${attr}="${T.id}" aria-pressed="${on}"><b><i>${on ? '✓' : n + 1}</i>${T.name}</b><em>${eur(T.base + T.per * cap)}</em>
+        <span class="acts">${Object.entries(T.keep).map(([k, v]) => `<span>${pic(k)}${E.PARAMS[k].name} <b>${cutText(v)}</b></span>`).join('')}</span>
+        <span>${T.why}</span>${best & T.id && !on ? '<span class="tip">Conseillé pour cette eau</span>' : ''}</button>`; }).join('')}</div>${best && best !== f && !passes(E.treat(q, f)) ? `<button data-${attr}all="${best}">Appliquer la filière conseillée</button>` : ''}`;
+  }
   const PRESS = { crop: 'Cultures', indus: 'Industrie', town: 'Villes', nature: 'Forêts et zones humides' };
   const around = (type, i) => { const P = E.pressures(type, i); return `<div class="press">${Object.entries(PRESS).map(([k, n]) => `<div><small>${n}</small><div class="bar"><i style="width:${Math.round(P[k] * 100)}%;background:${k === 'nature' ? '#3f9a4a' : '#c2410c'}"></i></div></div>`).join('')}</div>`; };
-  const measures = s => `<div class="opts">${Object.entries(E.MEASURES).map(([m, M]) => { const on = s.acts.includes(M.key), a = { t: 'prot', at: s.at, m: +m }, v = on ? {} : E.check(cur, a), g = later(s, 5, [...s.acts, M.key]), w5 = later(s), less = Object.entries(E.PARAMS).filter(([k]) => g[k] < w5[k] * .93).sort((a, b) => g[a[0]] / w5[a[0]] - g[b[0]] / w5[b[0]]).slice(0, 3); return opt(on ? '' : `data-do='${JSON.stringify(a)}'`, on, M.name, on ? 'en place' : eur(v.cost ?? M.cost), `${M.why} ${M.yr} k€ par an.${on || !less.length ? '' : `<br><b class="up">Moins que si on ne fait rien : ${less.map(([, P]) => P.name.toLowerCase()).join(', ')}.</b>`}${v.error ? ` <b class="down">${v.error}</b>` : ''}`, on || v.error ? ' disabled' : ''); }).join('')}</div>`;
+  const measures = s => `<div class="opts">${Object.entries(E.MEASURES).map(([m, M]) => { const on = s.acts.includes(M.key), a = { t: 'prot', at: s.at, m: +m }, v = on ? {} : E.check(cur, a), g = later(s, 5, [...s.acts, M.key]), w5 = later(s), less = Object.entries(E.PARAMS).filter(([k]) => g[k] < w5[k] * .93).sort((a, b) => g[a[0]] / w5[a[0]] - g[b[0]] / w5[b[0]]).slice(0, 3); return opt(on ? '' : `data-do='${JSON.stringify(a)}'`, on, M.name, on ? 'en place' : eur(v.cost ?? M.cost), `${M.why} ${M.yr} k€ par an.${on || !less.length ? '' : `<br><b class="up">Effet à 5 ans, à la baisse : ${less.map(([, P]) => low(P)).join(', ')}.</b>`}${v.error ? ` <b class="down">${v.error}</b>` : ''}`, on || v.error ? ' disabled' : ''); }).join('')}</div>`;
   const TYPE_NOTE = {
     nappe: 'Pure et régulière. La nappe est partagée : trop de forages la vident.',
     alluviale: 'Rapide et bon marché. Craint les crues.',
@@ -257,14 +268,14 @@
       h += `<h3>Débit</h3>${stepper('src', cap, T.min, T.max)}<p class="small">${eur(E.srcCost(kind, cap))}. De ${nf(T.min, 0)} à ${nf(T.max, 0)} m³/jour, à agrandir plus tard si besoin.</p>`;
       if (sel !== null && E.siteOk(kind, sel)) {
         const q = E.newWater(cur, kind, sel), aq = E.aquiferOf({ type: kind, at: sel }), ev = E.evaluate(cur);
-        h += `<dl class="facts">${T.raw ? `<dt>Eau brute</dt><dd>${qtag(q)} surtout ${E.PARAMS[E.worst(q)].name.toLowerCase()}</dd><dt>Usine</dt><dd>${E.PLANTS[E.plantFor(cur, q)].name.toLowerCase()} au minimum</dd>` : ''}${aq ? `<dt>${E.AQUIFERS[aq].name}</dt><dd class="${ev.draw[aq] + cap > ev.recharge[aq] ? 'down' : ''}">${nf(ev.draw[aq], 0)} m³/jour pompés, ${nf(cap, 0)} de plus ici, recharge ${nf(ev.recharge[aq], 0)}</dd>` : ''}</dl>`;
-        if (T.raw) h += `<h3>Dans cette eau, il y a…</h3>${sheet(q, later({ type: kind, at: sel, w: q, acts: [] }))}<h3>Autour du captage</h3>${around(kind, sel)}`;
+        h += `<dl class="facts">${T.raw ? `<dt>Eau brute</dt><dd>${qtag(q)} surtout ${low(E.PARAMS[E.worst(q)])}</dd><dt>Traitement</dt><dd>${E.PLANTS[E.plantFor(cur, q)].name}, au minimum</dd>` : ''}${aq ? `<dt>${E.AQUIFERS[aq].name}</dt><dd class="${ev.draw[aq] + cap > ev.recharge[aq] ? 'down' : ''}">${nf(ev.draw[aq], 0)} m³/jour pompés, ${nf(cap, 0)} de plus ici, recharge ${nf(ev.recharge[aq], 0)}</dd>` : ''}</dl>`;
+        if (T.raw) h += `<h3>Analyse de l’eau brute</h3>${sheet(q, later({ type: kind, at: sel, w: q, acts: [] }))}<h3>Autour du captage</h3>${around(kind, sel)}`;
         h += go({ t: 'src', k: kind, at: sel, cap }, 'Construire');
       } else h += `<p>${kind === 'achat' ? 'Le voisin est au sud : choisissez une case surlignée au bord de la carte.' : 'Choisissez une case surlignée. La lettre donne la qualité de l’eau brute, de A (excellente) à E.'}</p>`;
     } else if (tool === 'plant') {
-      const near = sel === null ? null : srcAt(sel) || cur.sources.filter(s => isRaw(s.at) && !E.links(cur).to.get(s).length).sort((a, b) => E.dist(a.at, sel) - E.dist(b.at, sel))[0], q = near ? near.w : null, f = pf || (q === null ? 2 : E.plantFor(cur, q));
-      h = `<h2>Nouvelle usine</h2><p>Elle rend potable l’eau brute des captages. Une grosse usine coûte moins cher au m³, deux usines protègent mieux d’une panne.</p><h3>Capacité</h3>${stepper('plant', pcap, E.PLANT.min, E.PLANT.max)}<h3>Filière</h3>${seg('pf', FIL, f)}<p class="small">${E.PLANTS[f].why} ${cents(E.PLANTS[f].op)} €/m³. ${E.PLANT.delay(f) ? 'En service dans un an' : 'En service cette année'}.</p>`;
-      h += sel === null ? '<p>Choisissez une case surlignée : sur un captage (« sur place »), à côté, ou sur le réseau. L’eau traitée partira ensuite vers un réservoir.</p>' : (q === null ? '' : `<p class="small">Avec l’eau de : ${E.TYPES[near.type].name.toLowerCase()}.</p>${inout(q, f)}`) + go({ t: 'plant', at: sel, f, cap: pcap }, 'Construire');
+      const near = sel === null ? null : srcAt(sel) || cur.sources.filter(s => isRaw(s.at) && !E.links(cur).to.get(s).length).sort((a, b) => E.dist(a.at, sel) - E.dist(b.at, sel))[0], q = near ? near.w : null, f = pf ?? (q === null ? 32 : E.plantFor(cur, q));
+      h = `<h2>Nouvelle usine</h2><p>Elle rend potable l’eau brute des captages. Une grosse usine coûte moins cher au m³, deux usines protègent mieux d’une panne.</p><h3>Capacité</h3>${stepper('plant', pcap, E.PLANT.min, E.PLANT.max)}<h3>Étapes de traitement</h3>${q === null ? '' : `<p class="small">Eau à traiter : ${E.TYPES[near.type].name.toLowerCase()}.</p>`}${stages('pf', f, pcap, q)}<p class="small">Exploitation : ${cents(E.PLANTS[f].op)} €/m³ et ${E.PLANTS[f].fix} k€ par an. ${E.PLANT.delay(f) ? 'En service dans un an' : 'En service cette année'}.</p>`;
+      h += sel === null ? '<p>Choisissez une case surlignée : sur un captage (« sur place »), à côté, ou sur le réseau. L’eau traitée partira ensuite vers un réservoir.</p>' : (q === null ? '' : `<h3>Résultat</h3>${inout(q, f)}`) + go({ t: 'plant', at: sel, f, cap: pcap }, 'Construire');
     } else if (tool === 'pipe') {
       h = `<h2>${to !== null ? 'Conduite : ' + NET[raw].toLowerCase() : 'Nouvelle conduite'}</h2>`;
       h += seg('size', E.SIZES, size) + `<p class="small">Jusqu’à ${nf(E.SIZES[size].cap)} m³/jour, ${E.SIZES[size].ml} € par mètre posé.</p>`;
@@ -292,9 +303,9 @@
       const i = sel, t = E.townAt[i], s = srcAt(i), p = plantAt(i), v = tankAt(i), ev = E.evaluate(cur), comp = E.components(cur.pipes), L = E.links(cur);
       h = `<h2>${placeName(i)}</h2><dl class="facts">`;
       if (t) h += `<dt>Type</dt><dd>${t.kind}, ${nf(t.pop)} habitants</dd><dt>Besoin</dt><dd>${nf(E.need(t, cur), 0)} m³/jour, ${nf(E.need(t, cur) * t.ete, 0)} l’été</dd><dt>Servie</dt><dd>${pct(ev.winter.served[t.id])} l’hiver, ${pct(ev.summer.served[t.id])} l’été</dd><dt>Eau du robinet</dt><dd>${ev.winter.tap[t.id] ? qtag(ev.winter.tap[t.id]) : 'aucune'}</dd><dt>Réservoirs</dt><dd class="${ev.auto.towns[t.id] < 8 ? 'down' : ''}">${ev.auto.towns[t.id] ? hrs(ev.auto.towns[t.id]) + ' d’autonomie' : 'aucune réserve'}</dd><dt>Prix toléré</dt><dd>${cents(t.max)} €/m³</dd><dt>Adhésion</dt><dd>${Math.round(cur.mood[t.id])}${cur.gone[t.id] > cur.year ? `, a quitté le syndicat jusqu’à l’an ${cur.gone[t.id] + 1}` : ''}</dd>`;
-      if (v) { const a = ev.auto.tanks.get(v); h += `<dt>Volume</dt><dd>${E.TANKS[v.v].name}</dd><dt>Dessert</dt><dd>${a.towns.map(tn).join(', ') || 'aucune commune'}</dd><dt>Consommation</dt><dd>${nf(a.demand, 0)} m³/jour</dd><dt>Autonomie</dt><dd class="${a.hours < 8 ? 'down' : ''}">${a.demand ? hrs(a.hours) : '–'}</dd><dt>Rempli par</dt><dd>${a.from.map(o => o.type ? E.TYPES[o.type].short.toLowerCase() : 'usine de ' + E.PLANTS[o.f].name.toLowerCase()).join(', ') || (a.fed ? 'le réseau' : 'rien')}</dd>`; }
+      if (v) { const a = ev.auto.tanks.get(v); h += `<dt>Volume</dt><dd>${E.TANKS[v.v].name}</dd><dt>Dessert</dt><dd>${a.towns.map(tn).join(', ') || 'aucune commune'}</dd><dt>Consommation</dt><dd>${nf(a.demand, 0)} m³/jour</dd><dt>Autonomie</dt><dd class="${a.hours < 8 ? 'down' : ''}">${a.demand ? hrs(a.hours) : '–'}</dd><dt>Rempli par</dt><dd>${a.from.map(o => o.type ? E.TYPES[o.type].short.toLowerCase() : 'usine (' + E.PLANTS[o.f].name + ')').join(', ') || (a.fed ? 'le réseau' : 'rien')}</dd>`; }
       h += `<dt>Terrain</dt><dd>${TNAME[E.TERRAIN[i]]}, ${E.ALT[i] * 60} m</dd></dl>`;
-      if (t && ev.winter.tap[t.id]) h += `<h3>Au robinet, il y a…</h3>${sheet(ev.winter.tap[t.id])}`;
+      if (t && ev.winter.tap[t.id]) h += `<h3>Eau au robinet</h3>${sheet(ev.winter.tap[t.id])}`;
       if (v) {
         const f = fault(v), S = E.supply(cur).feeds.get(v);
         if (f) h += `<p class="warn">${f}.</p>`;
@@ -304,26 +315,26 @@
       const late = o => o.ready > cur.year ? `En chantier, prêt l’an ${o.ready + 1}` : '', warn = o => { const w = late(o) ? '' : fault(o, L); return w ? `<p class="warn">${w}.</p>` : ''; };
       if (s) {
         const T = E.TYPES[s.type], to = L.to.get(s), u = up && up.at === i ? up : null, cap = clampN(u && u.src || s.cap + 1000, Math.min(T.max, s.cap + E.STEP), T.max);
-        h += `${p ? `<h3>${T.name}</h3>` : ''}<dl class="facts">${T.raw ? `<dt>Eau brute</dt><dd>${qtag(s.w)} surtout ${E.PARAMS[E.worst(s.w)].name.toLowerCase()}</dd>` : '<dt>Eau livrée</dt><dd>' + qtag(5) + ' déjà potable</dd>'}<dt>Débit installé</dt><dd>${nf(s.cap, 0)} m³/jour${s.old ? ', −5 % par an' : ''}</dd><dt>En été</dt><dd>${late(s) || `${nf(ev.summer.used.get(s) || 0, 0)} utilisés sur ${nf(E.capacity(cur, s, { summer: true }), 0)}`}</dd></dl>${warn(s)}`;
+        h += `${p ? `<h3>${T.name}</h3>` : ''}<dl class="facts">${T.raw ? `<dt>Eau brute</dt><dd>${qtag(s.w)} surtout ${low(E.PARAMS[E.worst(s.w)])}</dd>` : '<dt>Eau livrée</dt><dd>' + qtag(5) + ' déjà potable</dd>'}<dt>Débit installé</dt><dd>${nf(s.cap, 0)} m³/jour${s.old ? ', −5 % par an' : ''}</dd><dt>En été</dt><dd>${late(s) || `${nf(ev.summer.used.get(s) || 0, 0)} utilisés sur ${nf(E.capacity(cur, s, { summer: true }), 0)}`}</dd></dl>${warn(s)}`;
         if (play) {
           if (T.raw && !to.length) h += `<div class="row">${cur.plants.length ? '<button class="go" data-tolink="raw">Amener à l’usine la plus proche</button>' : ''}<button data-mkplant>Construire une usine</button></div>`;
           if (!T.raw && !E.supply(cur).to.get(s).length) h += '<button class="go" data-tolink="tank">Amener l’eau à un réservoir</button>';
         }
-        if (T.raw) h += `<h3>Dans cette eau, il y a…</h3>${sheet(s.w, later(s))}<h3>Autour du captage</h3>${around(s.type, i)}${s.type === 'surface' ? `<p class="small">Tous vos pompages prennent ${pct([...ev.summer.vol].filter(([o]) => o.type === 'surface').reduce((a, [, q]) => a + q, 0) / E.RIVER_LOW)} du débit d’été de la rivière.</p>` : ''}${s.acts.length ? `<p class="small">En place : ${s.acts.map(k => Object.values(E.MEASURES).find(m => m.key === k).name.toLowerCase()).join(', ')}.</p>` : ''}`;
+        if (T.raw) h += `<h3>Analyse de l’eau brute</h3>${sheet(s.w, later(s))}<h3>Autour du captage</h3>${around(s.type, i)}${s.type === 'surface' ? `<p class="small">Tous vos pompages prennent ${pct([...ev.summer.vol].filter(([o]) => o.type === 'surface').reduce((a, [, q]) => a + q, 0) / E.RIVER_LOW)} du débit d’été de la rivière.</p>` : ''}${s.acts.length ? `<p class="small">En place : ${s.acts.map(k => Object.values(E.MEASURES).find(m => m.key === k).name.toLowerCase()).join(', ')}.</p>` : ''}`;
         if (play) {
           if (T.raw && s.acts.length < 4) h += '<button data-tool="prot">Protéger ce captage</button>';
           if (s.cap < T.max) h += `<h3>Agrandir</h3>${stepper('src+', cap, s.cap + E.STEP, T.max)}${go({ t: 'ext', at: i, cap }, 'Agrandir')}`;
         }
       }
       if (p) {
-        const q = E.inflow(cur, p, L), u = up && up.at === i ? up : null, cap = clampN(u && u.plant || p.cap, p.cap, E.PLANT.max), f = Math.max(p.f, u && u.f || p.f), flow = ev.summer.plants.get(p) || 0;
-        h += `${s ? '<h3>Usine</h3>' : ''}${inout(q, p.f)}<dl class="facts"><dt>Capacité</dt><dd>${nf(p.cap, 0)} m³/jour</dd><dt>En été</dt><dd class="${flow > p.cap * .97 ? 'down' : ''}">${late(p) || `${nf(flow, 0)} produits${flow > p.cap * .97 ? ', à saturation' : ''}`}</dd>${L.feeds.get(p).length ? `<dt>Captages</dt><dd>${L.feeds.get(p).map(s => `${E.TYPES[s.type].short.toLowerCase()} ${qtag(s.w)}`).join(', ')}</dd>` : ''}</dl>${warn(p)}`;
+        const q = E.inflow(cur, p, L), u = up && up.at === i ? up : null, cap = clampN(u && u.plant || p.cap, p.cap, E.PLANT.max), f = p.f | (u && u.f || 0), flow = ev.summer.plants.get(p) || 0;
+        h += `${s ? '<h3>Usine</h3>' : ''}${inout(q, p.f)}<dl class="facts"><dt>Traitement</dt><dd>${E.PLANTS[p.f].name}</dd><dt>Capacité</dt><dd>${nf(p.cap, 0)} m³/jour</dd><dt>En été</dt><dd class="${flow > p.cap * .97 ? 'down' : ''}">${late(p) || `${nf(flow, 0)} produits${flow > p.cap * .97 ? ', à saturation' : ''}`}</dd>${L.feeds.get(p).length ? `<dt>Captages</dt><dd>${L.feeds.get(p).map(s => `${E.TYPES[s.type].short.toLowerCase()} ${qtag(s.w)}`).join(', ')}</dd>` : ''}</dl>${warn(p)}`;
         if (play) {
           if (!E.supply(cur).to.get(p).length) h += '<button class="go" data-tolink="tank">Amener l’eau à un réservoir</button><button data-tool="res">Construire un réservoir</button>';
           if (!L.feeds.get(p).length && cur.sources.some(s => isRaw(s.at))) h += '<button class="go" data-tolink="feed">Amener l’eau du captage le plus proche</button>';
-          h += `<h3>Travaux sur l’usine</h3>${stepper('plant+', cap, p.cap, E.PLANT.max)}${seg('upf', Object.fromEntries(Object.entries(FIL).filter(([n]) => +n >= p.f)), f)}`;
-          if (f > p.f && q !== null) h += inout(q, f);
-          h += cap > p.cap || f > p.f ? go({ t: 'up', at: i, cap, f }, 'Lancer les travaux') : '<p class="small">Augmentez la capacité, changez de filière, ou les deux en un seul chantier.</p>';
+          h += `<h3>Travaux sur l’usine</h3>${stepper('plant+', cap, p.cap, E.PLANT.max)}${p.f === 63 ? "" : "<h3>Ajouter une étape</h3>"}${stages('upf', f, cap, q, p.f)}`;
+          if (f !== p.f && q !== null) h += `<h3>Résultat après travaux</h3>${inout(q, f)}`;
+          h += cap > p.cap || f !== p.f ? go({ t: 'up', at: i, cap, f }, 'Lancer les travaux') : '<p class="small">Augmentez la capacité, ajoutez des étapes, ou les deux en un seul chantier.</p>';
         }
       }
       if (play && t && !comp.has(i)) h += '<button class="go" data-pipe>Raccorder au réseau</button>';
@@ -335,7 +346,7 @@
     else h = '<h2>À vous de jouer</h2><p>Choisissez un chantier sous la carte, ou touchez une case pour l’examiner.</p>';
     el.innerHTML = h;
   }
-  const LABEL = a => a.t === 'src' ? `${E.TYPES[a.k].short}, ${nf(a.cap, 0)} m³/j` : a.t === 'plant' ? `Usine, ${E.PLANTS[a.f].name.toLowerCase()}, ${nf(a.cap, 0)} m³/j` : a.t === 'up' ? `Travaux d’usine, ${E.PLANTS[a.f].name.toLowerCase()}, ${nf(a.cap, 0)} m³/j` : a.t === 'ext' ? `Captage porté à ${nf(a.cap, 0)} m³/j` : a.t === 'pipe' ? `${NET[a.b || 0]} vers ${placeName(a.p.at(-1))}` : a.t === 'res' ? `Réservoir de ${E.TANKS[a.v].name}` : a.t === 'prot' ? E.MEASURES[a.m].name : a.t === 'loan' ? `Emprunt sur ${a.y} ans` : 'Chasse aux fuites';
+  const LABEL = a => a.t === 'src' ? `${E.TYPES[a.k].short}, ${nf(a.cap, 0)} m³/j` : a.t === 'plant' ? `Usine, ${E.PLANTS[a.f].name}, ${nf(a.cap, 0)} m³/j` : a.t === 'up' ? `Travaux d’usine, ${E.PLANTS[a.f].name}, ${nf(a.cap, 0)} m³/j` : a.t === 'ext' ? `Captage porté à ${nf(a.cap, 0)} m³/j` : a.t === 'pipe' ? `${NET[a.b || 0]} vers ${placeName(a.p.at(-1))}` : a.t === 'res' ? `Réservoir de ${E.TANKS[a.v].name}` : a.t === 'prot' ? E.MEASURES[a.m].name : a.t === 'loan' ? `Emprunt sur ${a.y} ans` : 'Chasse aux fuites';
   const undone = () => cal[draft.year].files.filter((_, i) => !Number.isInteger(draft.choice[i])).length;
   function drawTodo() {
     const el = $('#todo'); el.hidden = !canPlay(); if (el.hidden) return;
@@ -572,7 +583,7 @@
     if (answering) return; answering = true;
     try {
       const year = base.years.length + 1;
-      if (mode === 'train') { train.turns[year - 1].resp = k; ls.set('train5', train); }
+      if (mode === 'train') { train.turns[year - 1].resp = k; ls.set('train6', train); }
       else {
         if (!await store.respond(me, year, k)) { dlg.close(); return toast('Un coéquipier vient de décider, ou est en train de le faire.'); }
         const t = storeState.teams[me]; if (t && t.turns.length === year) t.turns[year - 1].resp = k;
@@ -599,7 +610,7 @@
   }
   async function endYear(note, by) {
     const year = draft.year, turn = { choice: draft.choice, accept: draft.accept, actions: draft.actions, modes: draft.modes, price: cur.price, renew: draft.renew, staff: draft.staff, prio: draft.prio };
-    if (mode === 'train') { train.turns.push(turn); ls.set('train5', train); }
+    if (mode === 'train') { train.turns.push(turn); ls.set('train6', train); }
     else {
       const ok = await store.addTurn(me, year, { ...turn, note, by });
       if (!ok) { dlg.close(); toast('Un coéquipier vient de valider cette année, ou est en train de le faire.'); return; }
@@ -621,9 +632,13 @@
     if (d.view) return show(d.view);
     if ('close' in d) return dlg.close();
     if ('rank' in d) { dlg.close(); return show('classement'); }
-    if (d.tool) { if (d.tool === 'plant') pf = 0; const on = tool === d.tool, keep = d.tool === 'prot' && !b.closest('#tools') ? sel : null; clearTool(); if (!on) { tool = d.tool; sel = keep; } return render(); }
+    if (d.tool) { if (d.tool === 'plant') pf = null; const on = tool === d.tool, keep = d.tool === 'prot' && !b.closest('#tools') ? sel : null; clearTool(); if (!on) { tool = d.tool; sel = keep; } return render(); }
     if (d.tab) { tab = d.tab; drawTabs(); if (!b.closest('#tabs')) $('#tabs').scrollIntoView({ block: 'start' }); const f = document.querySelector(`#tabs [data-tab="${tab}"]`); return f && f.focus({ preventScroll: true }); }
-    if (d.pf) { pf = +d.pf; return render(); }
+    if (d.pf || d.pfall || d.upf || d.upfall) {
+      const bit = +(d.pf || d.upf), all = +(d.pfall || d.upfall), p = plantAt(sel), near = document.querySelectorAll(`.stage[aria-pressed=true]`), now = [...near].reduce((a, x) => a | +(x.dataset.pf || x.dataset.upf), 0), f = all || now ^ bit;
+      if (d.pf || d.pfall) pf = f; else { if (!up || up.at !== sel) up = { at: sel }; up.f = f | p.f; }
+      render(); const again = bit && document.querySelector(`[data-${d.pf ? 'pf' : 'upf'}="${bit}"]`); return again && again.focus({ preventScroll: true });
+    }
     if (d.cap) {
       const by = +d.by, T = E.TYPES[kind], s = srcAt(sel), p = plantAt(sel), add = (v, lo, hi) => clampN(v + by, lo, hi);
       if (d.cap === 'src') caps[kind] = add(caps[kind], T.min, T.max);
@@ -633,10 +648,9 @@
       if (d.cap === 'plant+') up.plant = add(up.plant || p.cap, p.cap, E.PLANT.max);
       render(); const f = document.querySelector(`[data-cap="${d.cap}"][data-by="${d.by}"]`); return f && f.focus({ preventScroll: true });
     }
-    if (d.upf) { if (!up || up.at !== sel) up = { at: sel }; up.f = +d.upf; return render(); }
     if (d.care) { clearTool(); tool = 'prot'; sel = +d.care; render(); return $('#inspector').scrollIntoView({ block: 'nearest' }); }
     if (d.tolink) { ({ raw: () => linkRaw(sel), feed: () => linkRaw(sel, true), tank: () => toTank(sel), fill: () => toTank(sel, true) })[d.tolink](); return render(); }
-    if ('mkplant' in d) { const s = srcAt(sel), i = E.plantOk(sel) ? sel : null; clearTool(); tool = 'plant'; pf = 0; pcap = clampN(s.cap, E.PLANT.min, E.PLANT.max); sel = i; return render(); }
+    if ('mkplant' in d) { const s = srcAt(sel), i = E.plantOk(sel) ? sel : null; clearTool(); tool = 'plant'; pf = null; pcap = clampN(s.cap, E.PLANT.min, E.PLANT.max); sel = i; return render(); }
     if (d.tank) { tank = +d.tank; return render(); }
     if (d.loanm) { loan.m = +d.loanm; return render(); }
     if (d.loany) { loan.y = +d.loany; return render(); }
@@ -648,7 +662,7 @@
     if (d.accept) { const i = draft.accept.indexOf(d.accept); if (i >= 0) draft.accept.splice(i, 1); else if (cur.contracts.length >= 3) return toast('Trois contrats en cours au maximum.'); else draft.accept.push(d.accept); recompute(); return render(); }
     if (d.mode) { draft.modes[d.mode] = d.to; recompute(); return render(); }
     if (d.look) { clearTool(); sel = +d.look; render(); return $('#map').scrollIntoView({ block: 'nearest' }); }
-    if (d.level) { train = { ...train, level: d.level }; ls.set('train5', train); rebuild(); return render(); }
+    if (d.level) { train = { ...train, level: d.level }; ls.set('train6', train); rebuild(); return render(); }
     if ('crisis' in d) return crisis();
     if (d.resp) return answer(+d.resp);
     if (d.kind) { kind = d.kind; sel = null; return render(); }
@@ -666,7 +680,7 @@
       return dlg.showModal();
     }
     if (d.newlevel) { for (const x of dlg.querySelectorAll('[data-newlevel]')) x.setAttribute('aria-pressed', x === b); return; }
-    if ('restart' in d) { const pick = dlg.open && dlg.querySelector('[data-newlevel][aria-pressed=true]'); ls.set(draftKey(), null); train = { seed: d.restart === 'same' ? train.seed : 'vallee-' + rid(), level: pick ? pick.dataset.newlevel : train.level, turns: [] }; ls.set('train5', train); if (dlg.open) dlg.close(); visit = null; clearTool(); rebuild(); tab = 'conseil'; toast('Entraînement recommencé.'); return show('carte'); }
+    if ('restart' in d) { const pick = dlg.open && dlg.querySelector('[data-newlevel][aria-pressed=true]'); ls.set(draftKey(), null); train = { seed: d.restart === 'same' ? train.seed : 'vallee-' + rid(), level: pick ? pick.dataset.newlevel : train.level, turns: [] }; ls.set('train6', train); if (dlg.open) dlg.close(); visit = null; clearTool(); rebuild(); tab = 'conseil'; toast('Entraînement recommencé.'); return show('carte'); }
     if ('train' in d) { mode = 'train'; ls.set('mode', mode); visit = null; clearTool(); rebuild(); return show('carte'); }
     if ('codes' in d) { ls.set('codes', true); return openStore(localStore()); }
     if (d.join) { joinTeam(d.join); return render(); }
@@ -687,7 +701,7 @@
       if (e.target.id === 'f-prop') { ls.set('by', v('p-by')); await store.propose(me, { ...draft, by: v('p-by'), note: v('p-note') }); dlg.close(); toast('Proposition envoyée.'); }
       if (e.target.id === 'f-season') {
         const g = k => e.target.querySelector('#' + k);
-        await store.createSeason(cleanSeason({ v: 5, level: g('n-level').value, name: g('n-name').value, total: g('n-total').value, start: g('n-start').value, pace: g('n-pace').value, weekends: g('n-we').checked, seed: 's' + rid() }));
+        await store.createSeason(cleanSeason({ v: 6, level: g('n-level').value, name: g('n-name').value, total: g('n-total').value, start: g('n-start').value, pace: g('n-pace').value, weekends: g('n-we').checked, seed: 's' + rid() }));
         me = null; ls.set('me', null); toast('Saison lancée. Créez les équipes.');
       }
       if (e.target.id === 'f-team') {
@@ -696,7 +710,7 @@
       }
       if (e.target.id === 'f-code') {
         const o = decode(v('c-code'));
-        if (!o) toast('Code illisible. Copiez-le en entier, de EAU5. jusqu’à la fin.');
+        if (!o) toast('Code illisible. Copiez-le en entier, de EAU6. jusqu’à la fin.');
         else if (storeState.season && storeState.season.seed !== o.season.seed) toast('Ce code vient d’une autre saison.');
         else {
           if (!storeState.season) await store.createSeason(o.season);
@@ -724,7 +738,7 @@
   drawGround(); rebuild();
   $('#r-types').innerHTML = Object.entries(E.TYPES).map(([k, t]) => `<div><svg viewBox="-24 -30 48 50" aria-hidden="true">${srcArt({ type: k }, 0, 0, true)}</svg><h3>${t.name}</h3><p>${TYPE_NOTE[k]}</p><p class="small">${eur(E.srcCost(k, t.def))} pour ${nf(t.def, 0)} m³/jour, ${t.delay ? t.delay + ' an' + (t.delay > 1 ? 's' : '') + ' de travaux' : 'en service la même année'}</p></div>`).join('');
   const row = c => `<tr>${c.map(x => `<td>${x}</td>`).join('')}</tr>`;
-  $('#r-prices').innerHTML = [...Object.values(E.SIZES).map(d => [`Conduite ${d.name}`, `${d.ml} € par mètre posé`, `${nf(d.cap)} m³/jour`]), ...Object.values(E.TANKS).map(t => [`Réservoir ${t.name}`, eur(t.cost), `${nf(t.cost / t.vol * 1000, 0)} € par m³`]), ...E.PLANTS.slice(1).map(p => [`Usine : ${p.name.toLowerCase()}`, `${eur(p.base)} + ${nf(p.per * 1000, 0)} € par m³/jour`, `puis ${cents(p.op)} €/m³`]), ...Object.values(E.MEASURES).map(m => [m.name, eur(m.cost), `puis ${m.yr} k€ par an`]), ['Agent', `${E.COST.staff} k€ par an`, 'charges comprises'], ['Électricité', `${cents(E.COST.kwh)} € par kWh`, 'dessalement : 3,6 kWh/m³']].map(row).join('');
+  $('#r-prices').innerHTML = [...Object.values(E.SIZES).map(d => [`Conduite ${d.name}`, `${d.ml} € par mètre posé`, `${nf(d.cap)} m³/jour`]), ...Object.values(E.TANKS).map(t => [`Réservoir ${t.name}`, eur(t.cost), `${nf(t.cost / t.vol * 1000, 0)} € par m³`]), ...E.STAGES.map(p => [`Usine : ${p.name}`, `${eur(p.base)} + ${nf(p.per * 1000, 0)} € par m³/jour`, `puis ${cents(p.op)} €/m³`]), ...Object.values(E.MEASURES).map(m => [m.name, eur(m.cost), `puis ${m.yr} k€ par an`]), ['Agent', `${E.COST.staff} k€ par an`, 'charges comprises'], ['Électricité', `${cents(E.COST.kwh)} € par kWh`, 'dessalement : 3,6 kWh/m³']].map(row).join('');
   $('#r-score').innerHTML = Object.entries(CRIT).map(([k, c]) => `<div style="border-top:8px solid ${c.c}"><h3>${c.name}, ${Math.round(E.WEIGHTS[k] * 100)} %</h3><p>${c.long}</p></div>`).join('');
   $('#r-events').innerHTML = Object.values(E.EVENTS).map(v => `<div><dt>${v.name}</dt><dd>${v.text}</dd></div>`).join('');
 
