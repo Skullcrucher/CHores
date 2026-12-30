@@ -220,13 +220,15 @@
   const word = (k, w) => FACE[mood(k, w)][2];
   const duo = (k, a, b, A, B) => `<span class="flowio">${face(mood(k, a), A + ' : ' + word(k, a))}<i>→</i>${face(mood(k, b), B + ' : ' + word(k, b))}</span>`;
   const legend = `<p class="legend">${['sous la limite', 'au-dessus', 'très au-dessus'].map((t, m) => `<span>${face(m)}${t}</span>`).join('')}</p>`;
-  const sheet = (w, next) => (next ? '<div class="io"><p><b>Aujourd’hui</b></p><i>→</i><p><b>Dans 5 ans</b></p></div>' : '') + rows(k => next ? duo(k, w, next, 'Aujourd’hui', 'Dans 5 ans') : `<span>${face(mood(k, w))}${word(k, w)}</span>`) + (next ? legend : '') + figures([['Mesure', w], ...(next ? [['Dans 5 ans', next]] : [])]);
+  const sheet = (w, next) => (next ? '<div class="io"><p><b>Aujourd’hui</b></p><i>→</i><p><b>Dans 5 ans</b></p></div>' : '') + rows(k => next ? duo(k, w, next, 'Aujourd’hui', 'Dans 5 ans') : `<span>${face(mood(k, w))}${word(k, w)}</span>`) + (next ? legend + nitro(w, next) : '') + figures([['Mesure', w], ...(next ? [['Dans 5 ans', next]] : [])]);
   const cutText = v => v < .001 ? '−99,9 %' : '−' + nf((1 - v) * 100, 0) + ' %', low = P => P.name === 'PFAS' ? P.name : P.name.toLowerCase();
+  // Les nitrates ne se traitent pas : on prévient dès que la limite approche.
+  const nitro = (w, next) => mood('n', next) ? `<p class="warn">Nitrates ${mood('n', w) ? 'au-dessus de la limite' : 'au-dessus de la limite d’ici 5 ans'}. Aucun traitement ne les retire : protégez le captage ou mélangez les eaux.</p>` : '';
   // Une usine : l'eau qui entre, l'eau qui sort, et quelles étapes agissent sur chaque polluant.
   const inout = (q, f) => {
     if (!q) return ''; const o = E.treat(q, f), S = E.PLANTS[f].steps, bad = Object.entries(E.PARAMS).filter(([k]) => mood(k, o)).map(([, P]) => low(P));
     return `<div class="io"><p><b>Entrée</b>${qtag(q)}</p><i>→</i><p><b>Sortie</b>${qtag(o)}</p></div>` + rows(k => duo(k, q, o, 'Entrée', 'Sortie'), k => { const by = S.filter(x => k in x.keep); return by.length ? `${cutText(o[k] / (q[k] || 1))} : ${by.map(x => x.short.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())).join(', ')}` : 'non traité'; }) + legend
-      + (bad.length ? `<p class="warn">Eau non conforme : ${bad.join(', ')}.${S.some(x => x.id === 32) && !(f & 20) && o.b >= 1 && o.t > 1 ? ' L’eau est trop trouble pour les UV.' : ''}</p>` : '<p class="ok">Eau conforme à la sortie.</p>') + figures([['Entrée', q], ['Sortie', o]]);
+      + (bad.length ? `<p class="warn">Eau non conforme : ${bad.join(', ')}.${S.some(x => x.id === 32) && !(f & 4) && o.b >= 1 && o.t > 1 ? ' L’eau est trop trouble pour les UV.' : ''}${mood('n', o) ? ' Aucun traitement ne retire les nitrates : protégez le captage, ou mélangez avec une eau moins chargée.' : ''}</p>` : '<p class="ok">Eau conforme à la sortie.</p>') + figures([['Entrée', q], ['Sortie', o]]);
   };
   // Choix des étapes. from : étapes déjà en place, qu'on ne retire pas.
   function stages(attr, f, cap, q, from = 0) {
@@ -332,7 +334,7 @@
         if (play) {
           if (!E.supply(cur).to.get(p).length) h += '<button class="go" data-tolink="tank">Amener l’eau à un réservoir</button><button data-tool="res">Construire un réservoir</button>';
           if (!L.feeds.get(p).length && cur.sources.some(s => isRaw(s.at))) h += '<button class="go" data-tolink="feed">Amener l’eau du captage le plus proche</button>';
-          h += `<h3>Travaux sur l’usine</h3>${stepper('plant+', cap, p.cap, E.PLANT.max)}${p.f === 63 ? "" : "<h3>Ajouter une étape</h3>"}${stages('upf', f, cap, q, p.f)}`;
+          h += `<h3>Travaux sur l’usine</h3>${stepper('plant+', cap, p.cap, E.PLANT.max)}${p.f === E.ALL ? "" : "<h3>Ajouter une étape</h3>"}${stages('upf', f, cap, q, p.f)}`;
           if (f !== p.f && q !== null) h += `<h3>Résultat après travaux</h3>${inout(q, f)}`;
           h += cap > p.cap || f !== p.f ? go({ t: 'up', at: i, cap, f }, 'Lancer les travaux') : '<p class="small">Augmentez la capacité, ajoutez des étapes, ou les deux en un seul chantier.</p>';
         }

@@ -134,9 +134,10 @@ test('la station d’alerte limite la pollution accidentelle', () => {
 test('polluants : limites légales au bord de la classe B, chaque filière a son rôle', () => {
   for (const [k, P] of Object.entries(E.PARAMS)) if (k !== 'b') assert.equal(E.paramClass(k, P.max), 3.5);
   const w = { n: 80, p: .9, f: .2, t: 20, b: 3000 }, st = rich(), T = f => E.treat(w, f), low = { n: 10, p: .05, f: .01, t: .6, b: 90 };
-  assert.ok(T(1).t > 1 && T(2).t > 1 && T(3).t < 1, 'floculation et sable vont ensemble'); assert.ok(T(4).b < 1 && T(35).b < 1 && T(32).b > 1, 'UV inefficaces dans une eau trouble'); assert.ok(T(8).p < .5 && T(8).f < .1 && T(8).b === 3000 && T(47).n === 80); assert.ok(T(16).n < 50);
-  assert.ok(E.classOf(T(3)) < 3.5, 'sans désinfection, non conforme'); assert.ok(E.plantFor(st, w) & 16); assert.equal(E.plantFor(st, low), 32); assert.equal(E.plantFor(st, low, 7), 7);
-  for (let f = 1; f < 64; f++) assert.equal(E.PLANTS[f].steps.reduce((a, x) => a + x.id, 0), f);
+  assert.ok(T(1).t > 1 && T(2).t > 1 && T(3).t < 1, 'floculation et sable vont ensemble'); assert.ok(T(4).b < 1 && T(35).b < 1 && T(32).b > 1, 'UV inefficaces dans une eau trouble'); assert.ok(T(8).p < .5 && T(8).f < .1 && T(8).b === 3000 && T(47).n === 80);
+  assert.ok(E.classOf(T(3)) < 3.5, 'sans désinfection, non conforme'); assert.equal(E.plantFor(st, w) & 11, 11); assert.equal(E.plantFor(st, low), 32); assert.equal(E.plantFor(st, low, 7), 7);
+  for (let f = 1; f <= E.ALL; f++) if (E.PLANTS[f]) assert.equal(E.PLANTS[f].steps.reduce((a, x) => a + x.id, 0), f);
+  assert.ok(E.STAGES.every(x => !('n' in x.keep))); assert.ok(E.check(st, { t: 'up', at: FAB, f: 23, cap: 4000 }).error);
 });
 test('sans usine, un captage ne livre rien ; une usine sur place ou une conduite d’eau brute suffit', () => {
   const s = rich(), i = E.id(4, 9), before = E.flow(s).served.montrive; assert.ok(before < 1);

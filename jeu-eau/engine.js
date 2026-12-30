@@ -71,11 +71,12 @@
     { id: 2, name: 'Filtre à sable', short: 'Sable', keep: { t: .15, b: .4 }, base: 90, per: .13, fix: 6, op: .02, why: 'Retient les particules restées dans l’eau.' },
     { id: 4, name: 'Ozone', short: 'Ozone', keep: { b: 1e-4, p: .5 }, base: 110, per: .15, fix: 12, op: .045, why: 'Désinfecte et casse une partie des pesticides.' },
     { id: 8, name: 'Charbon actif', short: 'Charbon', keep: { p: .15, f: .2 }, base: 150, per: .3, fix: 18, op: .07, why: 'Piège pesticides et PFAS. Ne désinfecte pas.' },
-    { id: 16, name: 'Membranes', short: 'Membranes', keep: { n: .2, p: .05, f: .05, t: .02, b: 1e-4 }, base: 450, per: .8, fix: 50, op: .26, why: 'Seule étape efficace sur les nitrates.' },
     { id: 32, name: 'Ultraviolets (UV)', short: 'UV', keep: { b: 1e-4 }, base: 40, per: .04, fix: 4, op: .015, why: 'Désinfecte à bas coût, mais seulement une eau claire.' }
   ];
-  // Une filière = la somme des numéros de ses étapes, de 1 à 63. PLANTS[f] en donne le nom et les coûts cumulés.
-  const PLANTS = Array.from({ length: 64 }, (_, f) => {
+  // Une filière = la somme des numéros de ses étapes, jusqu'à ALL. Aucune ne retire les nitrates. PLANTS[f] en donne le nom et les coûts cumulés.
+  const ALL = STAGES.reduce((a, x) => a | x.id, 0);
+  const PLANTS = Array.from({ length: ALL + 1 }, (_, f) => {
+    if ((f & ALL) !== f) return null;
     const steps = STAGES.filter(x => f & x.id), sum = n => steps.reduce((a, x) => a + x[n], 0);
     return { steps, name: steps.map(x => x.short).join(' + ') || 'Aucune étape', base: sum('base'), per: sum('per'), fix: sum('fix'), op: sum('op') };
   });
@@ -124,7 +125,7 @@
     subvention: { name: 'Plan national pour l’eau', text: 'Votre dossier est retenu : 400 k€ de plus.', hint: '400 k€ en plus.', cost: -400 },
     secheresse: { name: 'Sécheresse', text: 'La rivière est au plus bas, les alluvions suivent, le voisin garde son eau.', hint: 'Rivière et alluvions s’épuisent, le voisin réduit ses ventes.', cost: 40 },
     crue: { name: 'Crue de la rivière', text: 'Captages alluviaux noyés, conduites traversant la rivière coupées.', hint: 'Captages alluviaux et traversées de rivière coupés.', cost: 220 },
-    pollution: { name: 'Pesticides dans l’eau brute', text: 'Tout captage sans périmètre ni contrats agricoles, dont l’usine n’a ni charbon actif ni membranes est fermé.', hint: 'Ferme les captages sans périmètre ni contrats agricoles, sauf si leur usine a du charbon actif ou des membranes.', cost: 60 },
+    pollution: { name: 'Pesticides dans l’eau brute', text: 'Tout captage sans périmètre ni contrats agricoles, dont l’usine n’a pas de charbon actif est fermé.', hint: 'Ferme les captages sans périmètre ni contrats agricoles, sauf si leur usine a du charbon actif.', cost: 60 },
     canicule: { name: 'Canicule et afflux touristique', text: 'La demande s’envole, surtout à Port-Sablon.', hint: 'Forte hausse de la demande, surtout à Port-Sablon.', cost: 30 },
     energie: { name: 'Flambée de l’électricité', text: 'Le kilowattheure double presque, toute l’année.', hint: 'Facture d’électricité en forte hausse.', cost: 0 },
     panne: { name: 'Panne de la plus grosse usine', text: 'Votre principale usine est à l’arrêt. Les communes vivent sur leurs réservoirs.', hint: 'Votre plus grosse usine s’arrête.', cost: 130 },
@@ -243,9 +244,10 @@
     for (const T of PLANTS[f].steps) { const dim = T.id === 32 && o.t > PARAMS.t.max; for (const x in T.keep) o[x] *= dim ? .1 : T.keep[x]; }   // l'eau trouble arrête les UV
     o.out = true; return o;
   }
-  const byPrice = Array.from({ length: 63 }, (_, n) => n + 1).sort((a, b) => PLANTS[a].base + 2000 * PLANTS[a].per + 5000 * PLANTS[a].op - PLANTS[b].base - 2000 * PLANTS[b].per - 5000 * PLANTS[b].op);
+  const byPrice = Array.from({ length: ALL }, (_, n) => n + 1).filter(f => PLANTS[f]).sort((a, b) => PLANTS[a].base + 2000 * PLANTS[a].per + 5000 * PLANTS[a].op - PLANTS[b].base - 2000 * PLANTS[b].per - 5000 * PLANTS[b].op);
   // Filière la moins chère qui rend cette eau conforme, en gardant les étapes déjà en place (from).
-  const plantFor = (state, q, from = 0) => byPrice.find(f => (f & from) === from && classOf(treat(q, f)) >= limit(state)) || 63;
+  // Les nitrates sont mis à part : aucune étape n'y change rien.
+  const plantFor = (state, q, from = 0) => byPrice.find(f => (f & from) === from && classOf(treat({ ...q, n: 0 }, f)) >= limit(state)) || ALL;
   const srcCost = (type, cap) => k(TYPES[type].base + TYPES[type].per * cap);
   const plantCost = (f, cap) => k(PLANTS[f].base + PLANTS[f].per * cap);
   const extCost = (s, cap) => k(TYPES[s.type].per * (cap - s.cap) * EXTRA + TYPES[s.type].base * .2);
@@ -547,7 +549,7 @@
     const auto = autonomy(state), cov = cover(state, auto), winter = flow(state, { dem: cold, cov }), summer = flow(state, { dem: hot, summer: true, cov });
     const top = [...summer.plants, ...[...summer.used].filter(x => !TYPES[x[0].type].raw)].sort((a, b) => b[1] - a[1])[0]?.[0], main = [...summer.load].filter(x => x[0][0] !== 'b').sort((a, b) => Math.abs(b[1] - a[1]) > 1 ? b[1] - a[1] : (b[0][0] === 't') - (a[0][0] === 't'))[0]?.[0];
     const crosses = key => key.replace(/^[bt]/, '').split('-').some(i => TERRAIN[i] === 'R' && !state.sources.some(s => s.at === +i));
-    const L = links(state), guarded = s => s.acts.includes('perim') || s.acts.includes('agri'), pure = s => !TYPES[s.type].raw || guarded(s) || L.to.get(s).some(p => p.f & 24);
+    const L = links(state), guarded = s => s.acts.includes('perim') || s.acts.includes('agri'), pure = s => !TYPES[s.type].raw || guarded(s) || L.to.get(s).some(p => p.f & 8);
     const dry = evs.includes('secheresse'), heat = evs.includes('canicule'), demand = t => (heat ? t.ete * (1 + (t.id === 'sablon' ? .35 : .2) * g) : dry ? t.ete : 1) * (resp === 2 ? .8 : 1);
     const cutBy = list => list.includes('crue') || list.includes('rupture') ? (key, name) => (list.includes('crue') && crosses(key)) || (list.includes('rupture') && name === main) : null;
     const run = (list, dem) => flow(state, {
@@ -813,7 +815,7 @@
     for (const y of cal) { const t = botTurn(st, y, style, noise); turns.push(t); takeTurn(st, y, t); endYear(st, y.hit, t.resp); yield turns; }
   }
 
-  const api = { COLS, ROWS, KM, TERRAIN, ALT, TOWNS, townAt, TYPES, STAGES, PLANTS, PLANT, STEP, NEIGHBOUR, GRADE, COST, SIZES, TANKS, RENEW, AID, AID_PRICE, PRICE, LOANS, TEAMS, AQUIFERS, LEVELS, MODES, WEIGHTS, EVENTS, RESPONSES, RULES, FILES, BOTS, RIVER,
+  const api = { COLS, ROWS, KM, TERRAIN, ALT, TOWNS, townAt, TYPES, STAGES, ALL, PLANTS, PLANT, STEP, NEIGHBOUR, GRADE, COST, SIZES, TANKS, RENEW, AID, AID_PRICE, PRICE, LOANS, TEAMS, AQUIFERS, LEVELS, MODES, WEIGHTS, EVENTS, RESPONSES, RULES, FILES, BOTS, RIVER,
     id, rc, neighbors, dist, edgeKey, siteOk, rawWater, newWater, pressures, age, classOf, paramClass, worst, mix, PARAMS, MEASURES, HOURS, FULL, RIVER_LOW, supply, autonomy, duration, grade, plantOk, plantFor, plantCost, srcCost, extCost, upCost, limit, treat, links, inflow, outflow, aquiferOf, capacity, need, cover, PEAK, crew, crewNeed, km, streets, components, routes, route, pathCost, edgeCost, onNetwork, isHard, debt, annuity, trust, aidOk, priceRange, clone,
     initial, check, apply, begin, applyFile, takeTurn, evaluate, flow, endYear, schedule, pending, play, seasonScores, contractText, contractDone, botTurn, botGame };
   globalThis.Eau = api;

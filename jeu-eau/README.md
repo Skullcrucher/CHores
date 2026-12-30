@@ -34,7 +34,7 @@ Chaîne : captage (eau brute) → usine → réservoir (obligatoire) → commune
 | Dessalement (eau potable) | 900 k€ + 2 200 €/(m³/j) | 1 000 à 9 000 | 2 ans | 3,6 kWh/m³ |
 | Achat au voisin (eau potable) | 400 k€ + 200 €/(m³/j) | 500 à 3 500 au total | 1 an | 0,95 €/m³, réduit en sécheresse |
 
-Une usine combine une à six étapes, traversées dans cet ordre :
+Une usine combine une à cinq étapes, traversées dans cet ordre. Aucune ne retire les nitrates : il faut protéger le captage ou mélanger les eaux.
 
 | Étape | Polluants retirés | Investissement | Exploitation |
 |---|---|---|---|
@@ -42,7 +42,6 @@ Une usine combine une à six étapes, traversées dans cet ordre :
 | Filtre à sable | turbidité 85 %, bactéries 60 % | 90 k€ + 130 €/(m³/j) | 0,02 €/m³ |
 | Ozone | bactéries 99,99 %, pesticides 50 % | 110 k€ + 150 €/(m³/j) | 0,045 €/m³ |
 | Charbon actif | pesticides 85 %, PFAS 80 % | 150 k€ + 300 €/(m³/j) | 0,07 €/m³ |
-| Membranes | nitrates 80 %, pesticides et PFAS 95 %, turbidité 98 %, bactéries 99,99 % | 450 k€ + 800 €/(m³/j) | 0,26 €/m³ |
 | Ultraviolets | bactéries 99,99 %, si l'eau est à 1 NFU au plus (90 % sinon) | 40 k€ + 40 €/(m³/j) | 0,015 €/m³ |
 
 - **Agrandissements** : captages et usines s'agrandissent plus tard, avec 20 % de surcoût et une part fixe. Une usine peut gagner des étapes de traitement dans le même chantier, jamais en perdre.
