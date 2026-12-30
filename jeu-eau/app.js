@@ -201,14 +201,33 @@
   const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const FIL = { 1: E.PLANTS[1], 2: E.PLANTS[2], 3: E.PLANTS[3], 4: E.PLANTS[4] };
   const passes = q => q !== null && E.classOf(q) >= E.limit(cur) - 1e-9;
-  const verdict = (q, f) => { if (q === null) return ''; const o = E.treat(q, f); return `<div class="chain"><span>Brute ${qtag(q)}</span><i>→</i><span>${E.PLANTS[f].name}</span><i>→</i><span>Traitée ${qtag(o)}</span></div>${passes(o) ? '' : `<p class="warn">Non conforme : il faut ${E.limit(cur) > 4 ? 'de la classe A' : 'au moins de la classe B'}. ${E.PARAMS[E.worst(o)].name} en cause. Filière minimale : ${E.PLANTS[E.plantFor(cur, q)].name.toLowerCase()}.</p>`}`; };
   // Fiche d'analyse : cinq polluants, leur limite légale au robinet et, pour un captage, où ils vont en cinq ans.
   const val = (k, v) => { const P = E.PARAMS[k]; return v > 0 && v < 10 ** -P.dec ? '< ' + nf(10 ** -P.dec, 3) : nf(v, P.dec); };
   const later = (s, n = 5, acts = s.acts) => { let w = s.w; for (let i = 0; i < n; i++) w = E.age({ ...s, acts }, w, { bio: cur.bio, staff: cur.staff.qualite }); return w; };
-  const sheet = (w, next) => `<table class="sheet"><thead><tr><th>Polluant</th><th>Mesure</th><th>Limite</th>${next ? '<th>Dans 5 ans</th>' : ''}</tr></thead><tbody>${Object.entries(E.PARAMS).map(([k, P]) => { const g = v => QC[E.grade(E.paramClass(k, v))]; return `<tr><td title="${P.from}">${P.name}</td><td><b style="color:${g(w[k])}">${val(k, w[k])}</b> <small>${P.unit}</small></td><td>${nf(P.max, 2)}</td>${next ? `<td><b style="color:${g(next[k])}">${val(k, next[k])}</b> <small>${next[k] > w[k] * 1.03 ? '▲' : next[k] < w[k] * .97 ? '▼' : '='}</small></td>` : ''}</tr>`; }).join('')}</tbody></table>`;
+  // Trois visages : content (assez propre pour boire), inquiet, fâché. Les chiffres restent disponibles, repliés.
+  const mood = (k, v) => { const c = E.paramClass(k, v); return c >= E.limit(cur) - 1e-9 ? 0 : c >= 2.5 ? 1 : 2; };
+  const FACE = [['#1d7a4c', 'M10 19q6 6 12 0', 'Très peu'], ['#c77700', 'M10.500 21h11', 'Un peu trop'], ['#b3261e', 'M10 23q6-7 12 0', 'Beaucoup trop']];
+  const face = (m, title = FACE[m][2]) => `<svg class="face" viewBox="0 0 32 32" role="img" aria-label="${title}"><title>${title}</title><circle cx="16" cy="16" r="15" fill="${FACE[m][0]}"/><circle cx="11" cy="12.500" r="2.200" fill="#fff"/><circle cx="21" cy="12.500" r="2.200" fill="#fff"/><path d="${FACE[m][1]}" fill="none" stroke="#fff" stroke-width="2.800" stroke-linecap="round"/></svg>`;
+  const PIC = {
+    n: '<path d="M9 28V12h14v16z" fill="#c98f16"/><path d="M9 12l3-5h8l3 5z" fill="#8a5a2b"/><path d="M16 25v-7m0 3q-4 0-4-4 4 0 4 4zm0-1q4 0 4-4-4 0-4 4z" stroke="#fff" stroke-width="1.500" fill="#fff"/>',
+    p: '<ellipse cx="16" cy="19" rx="7" ry="9" fill="#7a4fd0"/><circle cx="16" cy="9" r="4" fill="#4b2c91"/><path d="M16 12v16M9 16l-5-3m5 7H3m6 4-5 3M23 16l5-3m-5 7h6m-6 4 5 3" stroke="#4b2c91" stroke-width="2"/>',
+    f: '<path d="M13 4h6v8l8 14a2 2 0 0 1-2 3H7a2 2 0 0 1-2-3l8-14z" fill="#d6e9ee" stroke="#0a5a66" stroke-width="2"/><path d="M9.500 20h13l4 7H5.500z" fill="#d6409f"/>',
+    t: '<path d="M3 24q2-7 8-6 3-8 10-4 8 1 8 10z" fill="#8a5a2b"/><path d="M8 24q2-3 5-3m4 1q3-4 7-2" stroke="#c49a6c" stroke-width="2" fill="none"/>',
+    b: '<circle cx="16" cy="16" r="8" fill="#3f9a4a"/><path d="M16 8V3m0 26v-5M8 16H3m26 0h-5M10 10 7 7m18 18-3-3M22 10l3-3M7 25l3-3" stroke="#3f9a4a" stroke-width="3" stroke-linecap="round"/><circle cx="13" cy="15" r="1.800" fill="#fff"/><circle cx="19" cy="17" r="1.800" fill="#fff"/>'
+  };
+  const pic = k => `<svg class="pic" viewBox="0 0 32 32" aria-hidden="true">${PIC[k]}</svg>`;
+  const figures = cols => `<details class="fig"><summary>Voir les chiffres</summary><table><thead><tr><th></th>${cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Limite</th></tr></thead><tbody>${Object.entries(E.PARAMS).map(([k, P]) => `<tr><td>${P.sci}</td>${cols.map(c => `<td>${val(k, c[1][k])}</td>`).join('')}<td>${nf(P.max, 2)} ${P.unit}</td></tr>`).join('')}</tbody></table></details>`;
+  const rows = f => `<ul class="kid">${Object.entries(E.PARAMS).map(([k, P]) => `<li>${pic(k)}<b>${P.name}</b>${f(k)}</li>`).join('')}</ul>`;
+  const word = (k, v) => v === 0 ? 'Zéro' : FACE[mood(k, v)][2];
+  // Une eau : un visage par polluant, et pour un captage le visage prévu dans cinq ans.
+  const duo = (k, a, b, A, B) => `<span class="flowio">${face(mood(k, a[k]), A + ' : ' + word(k, a[k]))}<i>→</i>${face(mood(k, b[k]), B + ' : ' + word(k, b[k]))}</span>`;
+  const legend = `<p class="legend">${[0, 1, 2].map(m => `<span>${face(m)}${FACE[m][2].toLowerCase()}</span>`).join('')}</p>`;
+  const sheet = (w, next) => (next ? '<div class="io"><p><b>Aujourd’hui</b></p><i>→</i><p><b>Dans 5 ans</b></p></div>' : '') + rows(k => next ? duo(k, w, next, 'Aujourd’hui', 'Dans 5 ans') : `<span>${face(mood(k, w[k]))}${word(k, w[k])}</span>`) + (next ? legend : '') + figures([['Mesure', w], ...(next ? [['Dans 5 ans', next]] : [])]);
+  // Une usine : l'eau qui entre, l'eau qui sort.
+  const inout = (q, f) => { if (!q) return ''; const o = E.treat(q, f); return `<div class="io"><p><b>Entrée</b>${qtag(q)}</p><i>→</i><p><b>Sortie</b>${qtag(o)}</p></div>` + rows(k => duo(k, q, o, 'Entrée', 'Sortie')) + legend + (passes(o) ? '<p class="ok">L’eau qui sort est bonne à boire.</p>' : `<p class="warn">Pas encore bonne à boire : ${E.PARAMS[E.worst(o)].name.toLowerCase()}. Il faut : ${E.PLANTS[E.plantFor(cur, q)].name.toLowerCase()}.</p>`) + figures([['Entrée', q], ['Sortie', o]]); };
   const PRESS = { crop: 'Cultures', indus: 'Industrie', town: 'Villes', nature: 'Forêts et zones humides' };
   const around = (type, i) => { const P = E.pressures(type, i); return `<div class="press">${Object.entries(PRESS).map(([k, n]) => `<div><small>${n}</small><div class="bar"><i style="width:${Math.round(P[k] * 100)}%;background:${k === 'nature' ? '#3f9a4a' : '#c2410c'}"></i></div></div>`).join('')}</div>`; };
-  const measures = s => `<div class="opts">${Object.entries(E.MEASURES).map(([m, M]) => { const on = s.acts.includes(M.key), a = { t: 'prot', at: s.at, m: +m }, v = on ? {} : E.check(cur, a), g = later(s, 5, [...s.acts, M.key]), w5 = later(s), less = Object.entries(E.PARAMS).filter(([k]) => g[k] < w5[k] * .93).sort((a, b) => g[a[0]] / w5[a[0]] - g[b[0]] / w5[b[0]]).slice(0, 3); return opt(on ? '' : `data-do='${JSON.stringify(a)}'`, on, M.name, on ? 'en place' : eur(v.cost ?? M.cost), `${M.why} ${M.yr} k€ par an.${on || !less.length ? '' : `<br><b class="up">Dans 5 ans : ${less.map(([k, P]) => `${P.name === 'PFAS' ? P.name : P.name.toLowerCase()} ${val(k, g[k])} au lieu de ${val(k, w5[k])}`).join(', ')}.</b>`}${v.error ? ` <b class="down">${v.error}</b>` : ''}`, on || v.error ? ' disabled' : ''); }).join('')}</div>`;
+  const measures = s => `<div class="opts">${Object.entries(E.MEASURES).map(([m, M]) => { const on = s.acts.includes(M.key), a = { t: 'prot', at: s.at, m: +m }, v = on ? {} : E.check(cur, a), g = later(s, 5, [...s.acts, M.key]), w5 = later(s), less = Object.entries(E.PARAMS).filter(([k]) => g[k] < w5[k] * .93).sort((a, b) => g[a[0]] / w5[a[0]] - g[b[0]] / w5[b[0]]).slice(0, 3); return opt(on ? '' : `data-do='${JSON.stringify(a)}'`, on, M.name, on ? 'en place' : eur(v.cost ?? M.cost), `${M.why} ${M.yr} k€ par an.${on || !less.length ? '' : `<br><b class="up">Moins que si on ne fait rien : ${less.map(([, P]) => P.name.toLowerCase()).join(', ')}.</b>`}${v.error ? ` <b class="down">${v.error}</b>` : ''}`, on || v.error ? ' disabled' : ''); }).join('')}</div>`;
   const TYPE_NOTE = {
     nappe: 'Pure et régulière. La nappe est partagée : trop de forages la vident.',
     alluviale: 'Rapide et bon marché. Craint les crues.',
@@ -239,13 +258,13 @@
       if (sel !== null && E.siteOk(kind, sel)) {
         const q = E.newWater(cur, kind, sel), aq = E.aquiferOf({ type: kind, at: sel }), ev = E.evaluate(cur);
         h += `<dl class="facts">${T.raw ? `<dt>Eau brute</dt><dd>${qtag(q)} surtout ${E.PARAMS[E.worst(q)].name.toLowerCase()}</dd><dt>Usine</dt><dd>${E.PLANTS[E.plantFor(cur, q)].name.toLowerCase()} au minimum</dd>` : ''}${aq ? `<dt>${E.AQUIFERS[aq].name}</dt><dd class="${ev.draw[aq] + cap > ev.recharge[aq] ? 'down' : ''}">${nf(ev.draw[aq], 0)} m³/jour pompés, ${nf(cap, 0)} de plus ici, recharge ${nf(ev.recharge[aq], 0)}</dd>` : ''}</dl>`;
-        if (T.raw) h += `<h3>Analyse de l’eau brute</h3>${sheet(q, later({ type: kind, at: sel, w: q, acts: [] }))}<h3>Autour du captage</h3>${around(kind, sel)}`;
+        if (T.raw) h += `<h3>Dans cette eau, il y a…</h3>${sheet(q, later({ type: kind, at: sel, w: q, acts: [] }))}<h3>Autour du captage</h3>${around(kind, sel)}`;
         h += go({ t: 'src', k: kind, at: sel, cap }, 'Construire');
       } else h += `<p>${kind === 'achat' ? 'Le voisin est au sud : choisissez une case surlignée au bord de la carte.' : 'Choisissez une case surlignée. La lettre donne la qualité de l’eau brute, de A (excellente) à E.'}</p>`;
     } else if (tool === 'plant') {
       const near = sel === null ? null : srcAt(sel) || cur.sources.filter(s => isRaw(s.at) && !E.links(cur).to.get(s).length).sort((a, b) => E.dist(a.at, sel) - E.dist(b.at, sel))[0], q = near ? near.w : null, f = pf || (q === null ? 2 : E.plantFor(cur, q));
       h = `<h2>Nouvelle usine</h2><p>Elle rend potable l’eau brute des captages. Une grosse usine coûte moins cher au m³, deux usines protègent mieux d’une panne.</p><h3>Capacité</h3>${stepper('plant', pcap, E.PLANT.min, E.PLANT.max)}<h3>Filière</h3>${seg('pf', FIL, f)}<p class="small">${E.PLANTS[f].why} ${cents(E.PLANTS[f].op)} €/m³. ${E.PLANT.delay(f) ? 'En service dans un an' : 'En service cette année'}.</p>`;
-      h += sel === null ? '<p>Choisissez une case surlignée : sur un captage (« sur place »), à côté, ou sur le réseau. L’eau traitée partira ensuite vers un réservoir.</p>' : (q === null ? '' : `<p class="small">Avec l’eau de : ${E.TYPES[near.type].name.toLowerCase()}.</p>${verdict(q, f)}`) + go({ t: 'plant', at: sel, f, cap: pcap }, 'Construire');
+      h += sel === null ? '<p>Choisissez une case surlignée : sur un captage (« sur place »), à côté, ou sur le réseau. L’eau traitée partira ensuite vers un réservoir.</p>' : (q === null ? '' : `<p class="small">Avec l’eau de : ${E.TYPES[near.type].name.toLowerCase()}.</p>${inout(q, f)}`) + go({ t: 'plant', at: sel, f, cap: pcap }, 'Construire');
     } else if (tool === 'pipe') {
       h = `<h2>${to !== null ? 'Conduite : ' + NET[raw].toLowerCase() : 'Nouvelle conduite'}</h2>`;
       h += seg('size', E.SIZES, size) + `<p class="small">Jusqu’à ${nf(E.SIZES[size].cap)} m³/jour, ${E.SIZES[size].ml} € par mètre posé.</p>`;
@@ -275,7 +294,7 @@
       if (t) h += `<dt>Type</dt><dd>${t.kind}, ${nf(t.pop)} habitants</dd><dt>Besoin</dt><dd>${nf(E.need(t, cur), 0)} m³/jour, ${nf(E.need(t, cur) * t.ete, 0)} l’été</dd><dt>Servie</dt><dd>${pct(ev.winter.served[t.id])} l’hiver, ${pct(ev.summer.served[t.id])} l’été</dd><dt>Eau du robinet</dt><dd>${ev.winter.tap[t.id] ? qtag(ev.winter.tap[t.id]) : 'aucune'}</dd><dt>Réservoirs</dt><dd class="${ev.auto.towns[t.id] < 8 ? 'down' : ''}">${ev.auto.towns[t.id] ? hrs(ev.auto.towns[t.id]) + ' d’autonomie' : 'aucune réserve'}</dd><dt>Prix toléré</dt><dd>${cents(t.max)} €/m³</dd><dt>Adhésion</dt><dd>${Math.round(cur.mood[t.id])}${cur.gone[t.id] > cur.year ? `, a quitté le syndicat jusqu’à l’an ${cur.gone[t.id] + 1}` : ''}</dd>`;
       if (v) { const a = ev.auto.tanks.get(v); h += `<dt>Volume</dt><dd>${E.TANKS[v.v].name}</dd><dt>Dessert</dt><dd>${a.towns.map(tn).join(', ') || 'aucune commune'}</dd><dt>Consommation</dt><dd>${nf(a.demand, 0)} m³/jour</dd><dt>Autonomie</dt><dd class="${a.hours < 8 ? 'down' : ''}">${a.demand ? hrs(a.hours) : '–'}</dd><dt>Rempli par</dt><dd>${a.from.map(o => o.type ? E.TYPES[o.type].short.toLowerCase() : 'usine de ' + E.PLANTS[o.f].name.toLowerCase()).join(', ') || (a.fed ? 'le réseau' : 'rien')}</dd>`; }
       h += `<dt>Terrain</dt><dd>${TNAME[E.TERRAIN[i]]}, ${E.ALT[i] * 60} m</dd></dl>`;
-      if (t && ev.winter.tap[t.id]) h += `<h3>Eau du robinet</h3>${sheet(ev.winter.tap[t.id])}`;
+      if (t && ev.winter.tap[t.id]) h += `<h3>Au robinet, il y a…</h3>${sheet(ev.winter.tap[t.id])}`;
       if (v) {
         const f = fault(v), S = E.supply(cur).feeds.get(v);
         if (f) h += `<p class="warn">${f}.</p>`;
@@ -290,7 +309,7 @@
           if (T.raw && !to.length) h += `<div class="row">${cur.plants.length ? '<button class="go" data-tolink="raw">Amener à l’usine la plus proche</button>' : ''}<button data-mkplant>Construire une usine</button></div>`;
           if (!T.raw && !E.supply(cur).to.get(s).length) h += '<button class="go" data-tolink="tank">Amener l’eau à un réservoir</button>';
         }
-        if (T.raw) h += `<h3>Analyse de l’eau brute</h3>${sheet(s.w, later(s))}<h3>Autour du captage</h3>${around(s.type, i)}${s.type === 'surface' ? `<p class="small">Tous vos pompages prennent ${pct([...ev.summer.vol].filter(([o]) => o.type === 'surface').reduce((a, [, q]) => a + q, 0) / E.RIVER_LOW)} du débit d’été de la rivière.</p>` : ''}${s.acts.length ? `<p class="small">En place : ${s.acts.map(k => Object.values(E.MEASURES).find(m => m.key === k).name.toLowerCase()).join(', ')}.</p>` : ''}`;
+        if (T.raw) h += `<h3>Dans cette eau, il y a…</h3>${sheet(s.w, later(s))}<h3>Autour du captage</h3>${around(s.type, i)}${s.type === 'surface' ? `<p class="small">Tous vos pompages prennent ${pct([...ev.summer.vol].filter(([o]) => o.type === 'surface').reduce((a, [, q]) => a + q, 0) / E.RIVER_LOW)} du débit d’été de la rivière.</p>` : ''}${s.acts.length ? `<p class="small">En place : ${s.acts.map(k => Object.values(E.MEASURES).find(m => m.key === k).name.toLowerCase()).join(', ')}.</p>` : ''}`;
         if (play) {
           if (T.raw && s.acts.length < 4) h += '<button data-tool="prot">Protéger ce captage</button>';
           if (s.cap < T.max) h += `<h3>Agrandir</h3>${stepper('src+', cap, s.cap + E.STEP, T.max)}${go({ t: 'ext', at: i, cap }, 'Agrandir')}`;
@@ -298,12 +317,12 @@
       }
       if (p) {
         const q = E.inflow(cur, p, L), u = up && up.at === i ? up : null, cap = clampN(u && u.plant || p.cap, p.cap, E.PLANT.max), f = Math.max(p.f, u && u.f || p.f), flow = ev.summer.plants.get(p) || 0;
-        h += `${s ? '<h3>Usine</h3>' : ''}${verdict(q, p.f)}<dl class="facts"><dt>Capacité</dt><dd>${nf(p.cap, 0)} m³/jour</dd><dt>En été</dt><dd class="${flow > p.cap * .97 ? 'down' : ''}">${late(p) || `${nf(flow, 0)} produits${flow > p.cap * .97 ? ', à saturation' : ''}`}</dd>${L.feeds.get(p).length ? `<dt>Captages</dt><dd>${L.feeds.get(p).map(s => `${E.TYPES[s.type].short.toLowerCase()} ${qtag(s.w)}`).join(', ')}</dd>` : ''}</dl>${warn(p)}${q ? `<h3>Analyse à la sortie</h3>${sheet(E.treat(q, p.f))}` : ''}`;
+        h += `${s ? '<h3>Usine</h3>' : ''}${inout(q, p.f)}<dl class="facts"><dt>Capacité</dt><dd>${nf(p.cap, 0)} m³/jour</dd><dt>En été</dt><dd class="${flow > p.cap * .97 ? 'down' : ''}">${late(p) || `${nf(flow, 0)} produits${flow > p.cap * .97 ? ', à saturation' : ''}`}</dd>${L.feeds.get(p).length ? `<dt>Captages</dt><dd>${L.feeds.get(p).map(s => `${E.TYPES[s.type].short.toLowerCase()} ${qtag(s.w)}`).join(', ')}</dd>` : ''}</dl>${warn(p)}`;
         if (play) {
           if (!E.supply(cur).to.get(p).length) h += '<button class="go" data-tolink="tank">Amener l’eau à un réservoir</button><button data-tool="res">Construire un réservoir</button>';
           if (!L.feeds.get(p).length && cur.sources.some(s => isRaw(s.at))) h += '<button class="go" data-tolink="feed">Amener l’eau du captage le plus proche</button>';
           h += `<h3>Travaux sur l’usine</h3>${stepper('plant+', cap, p.cap, E.PLANT.max)}${seg('upf', Object.fromEntries(Object.entries(FIL).filter(([n]) => +n >= p.f)), f)}`;
-          if (f > p.f && q !== null) h += verdict(q, f);
+          if (f > p.f && q !== null) h += inout(q, f);
           h += cap > p.cap || f > p.f ? go({ t: 'up', at: i, cap, f }, 'Lancer les travaux') : '<p class="small">Augmentez la capacité, changez de filière, ou les deux en un seul chantier.</p>';
         }
       }
@@ -369,8 +388,8 @@
     const L = E.links(cur), late = o => o.ready > cur.year ? `prêt l’an ${o.ready + 1}` : '', bar = (v, m) => `<div class="bar"><i style="width:${Math.min(100, m ? v / m * 100 : 0)}%;background:${m && v / m > .97 ? '#e2563a' : '#0f7f8c'}"></i></div>`;
     return `<section><h2>Captages</h2><p class="small">Réserve : rappelé en crise seulement. Forcé : +25 %.</p>${cur.sources.map(s => { const u = e.summer.used.get(s) || 0, c = E.capacity(cur, s, { summer: true }), w = fault(s, L);
       return `<div class="src">${qtag(isRaw(s.at) ? s.w : 5)}<button class="link" data-look="${s.at}">${E.TYPES[s.type].short}${s.old ? ' (ancienne)' : ''}</button><span class="small">${late(s) || `${nf(u, 0)} / ${nf(c, 0)} m³/j l’été`}${w ? ` <b class="warn">${w}</b>` : ''}</span>${bar(u, c)}${seg(`mode="${s.at}" data-to`, E.MODES, s.mode, dis)}</div>`; }).join('')}</section>
-      <section><h2>Usines</h2><p class="small">La lettre de gauche est l’eau reçue, celle de droite l’eau livrée. Il faut ${E.limit(cur) > 4 ? 'la classe A' : 'A ou B'}.</p>${cur.plants.map(p => { const u = e.summer.plants.get(p) || 0, q = E.inflow(cur, p, L), o = E.outflow(cur, p, L), w = fault(p, L);
-      return `<div class="src">${qtag(q)}→${qtag(o)}<button class="link" data-look="${p.at}">${E.PLANTS[p.f].name}</button><span class="small">${late(p) || `${nf(u, 0)} / ${nf(p.cap, 0)} m³/j l’été`}${w ? ` <b class="warn">${w}</b>` : o !== null && !passes(o) ? ' <b class="warn">Non conforme</b>' : ''}</span>${bar(u, p.cap)}</div>`; }).join('')}</section>
+      <section><h2>Usines</h2><p class="small">À gauche l’eau qui entre, à droite l’eau qui sort. Pour être bue, elle doit avoir ${E.limit(cur) > 4 ? 'un A' : 'un A ou un B'}.</p>${cur.plants.map(p => { const u = e.summer.plants.get(p) || 0, q = E.inflow(cur, p, L), o = E.outflow(cur, p, L), w = fault(p, L);
+      return `<div class="src"><button class="link" data-look="${p.at}">${E.PLANTS[p.f].name}</button><span class="small">${late(p) || `${nf(u, 0)} / ${nf(p.cap, 0)} m³/j l’été`}${w ? ` <b class="warn">${w}</b>` : ''}</span>${bar(u, p.cap)}${q ? `<div class="full">${inout(q, p.f)}</div>` : ''}</div>`; }).join('')}</section>
       <section><h2>Réservoirs</h2><p class="small">Autonomie au rythme d’un jour moyen. À partir de ${E.FULL} h, l’heure de pointe est absorbée. Visez 24 h pour passer la plupart des coupures.</p>${cur.tanks.map(k => { const a = e.auto.tanks.get(k), w = fault(k);
       return `<div class="src"><button class="link" data-look="${k.at}">${E.TANKS[k.v].name}</button><span class="small">${w ? `<b class="warn">${w}</b>` : `<b>${hrs(a.hours)}</b> pour ${a.towns.map(tn).join(', ')}`}</span><div class="bar"><i style="width:${Math.min(100, a.hours / 24 * 100)}%;background:${a.hours < E.FULL ? '#e2563a' : '#0f7f8c'}"></i></div></div>`; }).join('')}</section>`;
   }

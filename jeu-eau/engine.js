@@ -58,23 +58,23 @@
   const NEIGHBOUR = 3500;             // le voisin ne vend pas plus, en m³/jour, tous points d'achat confondus
   /* Cinq polluants suivis partout. max : limite légale au robinet. scale : valeurs des classes 5 (A), 4,5, 3,5 (limite), 2,5 et 1 (E). */
   const PARAMS = {
-    n: { name: 'Nitrates', unit: 'mg/L', max: 50, dec: 0, from: 'engrais et élevages', scale: [2, 25, 50, 75, 120] },
-    p: { name: 'Pesticides', unit: 'µg/L', max: .5, dec: 2, from: 'traitements des cultures', scale: [0, .1, .5, 1, 3] },
-    f: { name: 'PFAS', unit: 'µg/L', max: .1, dec: 3, from: 'rejets industriels', scale: [0, .02, .1, .2, .5] },
-    t: { name: 'Turbidité', unit: 'NFU', max: 1, dec: 1, from: 'érosion et crues, l’eau est trouble', scale: [0, .5, 1, 25, 100] },
-    b: { name: 'Bactéries', unit: '/100 mL', max: 0, dec: 0, from: 'eaux usées et élevages', scale: [0, 20, 200, 5000, 50000] }
+    n: { name: 'Engrais', sci: 'Nitrates', unit: 'mg/L', max: 50, dec: 0, from: 'engrais et élevages', scale: [2, 25, 50, 75, 120] },
+    p: { name: 'Pesticides', sci: 'Pesticides', unit: 'µg/L', max: .5, dec: 2, from: 'traitements des cultures', scale: [0, .1, .5, 1, 3] },
+    f: { name: 'Produits chimiques', sci: 'PFAS', unit: 'µg/L', max: .1, dec: 3, from: 'rejets industriels', scale: [0, .02, .1, .2, .5] },
+    t: { name: 'Boue', sci: 'Turbidité', unit: 'NFU', max: 1, dec: 1, from: 'érosion et crues, l’eau est trouble', scale: [0, .5, 1, 25, 100] },
+    b: { name: 'Microbes', sci: 'Bactéries', unit: '/100 mL', max: 0, dec: 0, from: 'eaux usées et élevages', scale: [0, 20, 200, 5000, 50000] }
   };
   // Filières d'usine. keep : part de chaque polluant qui reste après traitement · op : €/m³ traité. Toutes désinfectent.
   const PLANTS = [null,
-    { name: 'Désinfection', keep: { n: 1, p: 1, f: 1, t: 1, b: 0 }, base: 50, per: .04, fix: 5, op: .02, why: 'Tue les bactéries, rien d’autre.' },
-    { name: 'Filtration', keep: { n: 1, p: .6, f: 1, t: .03, b: 0 }, base: 250, per: .4, fix: 20, op: .10, why: 'Retire bactéries et turbidité, une partie des pesticides.' },
-    { name: 'Charbon actif', keep: { n: 1, p: .1, f: .2, t: .03, b: 0 }, base: 400, per: .7, fix: 40, op: .18, why: 'Retire aussi pesticides et PFAS, mais pas les nitrates.' },
-    { name: 'Membranes', keep: { n: .2, p: .05, f: .05, t: .01, b: 0 }, base: 700, per: 1.1, fix: 70, op: .34, why: 'Retire tout, nitrates compris.' }];
+    { name: 'Désinfection', keep: { n: 1, p: 1, f: 1, t: 1, b: 0 }, base: 50, per: .04, fix: 5, op: .02, why: 'Tue les microbes, rien d’autre.' },
+    { name: 'Filtration', keep: { n: 1, p: .6, f: 1, t: .03, b: 0 }, base: 250, per: .4, fix: 20, op: .10, why: 'Retire les microbes, la boue et une partie des pesticides.' },
+    { name: 'Charbon actif', keep: { n: 1, p: .1, f: .2, t: .03, b: 0 }, base: 400, per: .7, fix: 40, op: .18, why: 'Retire aussi pesticides et produits chimiques, mais pas les engrais.' },
+    { name: 'Membranes', keep: { n: .2, p: .05, f: .05, t: .01, b: 0 }, base: 700, per: 1.1, fix: 70, op: .34, why: 'Retire tout, même les engrais.' }];
   // Actions sur l'environnement d'un captage. Elles ne prennent pas de chantier. yr : k€ par an.
   const MEASURES = {
-    1: { key: 'perim', name: 'Périmètre de protection', cost: 120, yr: 8, aid: .7, why: 'Bactéries, PFAS et turbidité n’augmentent plus. Nitrates et pesticides montent deux fois moins vite.' },
-    2: { key: 'agri', name: 'Contrats avec les agriculteurs', cost: 90, yr: 35, aid: .7, why: 'Moins d’engrais et de traitements : nitrates et pesticides reculent chaque année.' },
-    3: { key: 'haies', name: 'Haies, prairies et zones humides', cost: 220, yr: 10, aid: .7, why: 'L’eau se filtre naturellement : turbidité et nitrates baissent. Bon pour le milieu.' },
+    1: { key: 'perim', name: 'Périmètre de protection', cost: 120, yr: 8, aid: .7, why: 'Microbes, produits chimiques et boue n’augmentent plus. Engrais et pesticides montent moins vite.' },
+    2: { key: 'agri', name: 'Contrats avec les agriculteurs', cost: 90, yr: 35, aid: .7, why: 'Moins d’engrais et de pesticides dans les champs, donc dans l’eau.' },
+    3: { key: 'haies', name: 'Haies, prairies et zones humides', cost: 220, yr: 10, aid: .7, why: 'La nature filtre l’eau : moins de boue et d’engrais. Bon pour les animaux et les plantes.' },
     4: { key: 'alerte', name: 'Station d’alerte', cost: 110, yr: 12, aid: .5, why: 'Repère une pollution accidentelle à temps : le captage ne s’arrête que quelques heures.' }
   };
   const PLANT = { min: 500, max: 15000, def: 2000, fixPer: .008, delay: f => f > 1 ? 1 : 0 }, STEP = 250, EXTRA = 1.2;   // EXTRA : surcoût d'une extension

@@ -43,7 +43,7 @@ Chaîne : captage (eau brute) → usine → réservoir (obligatoire) → commune
 
 - **Agrandissements** : captages et usines s'agrandissent plus tard, avec 20 % de surcoût et une part fixe. Une usine peut changer de filière dans le même chantier.
 - **Conduites** : DN125, 200, 300, 400, de 170 à 520 € par mètre posé, plus le relief, la rivière et les zones humides. Un tronçon = 2 km.
-- **Qualité** : cinq polluants, comparés aux limites françaises au robinet : nitrates 50 mg/L, pesticides 0,5 µg/L, PFAS 0,1 µg/L, turbidité 1 NFU, bactéries 0. La lettre, de A à E, est celle du plus mauvais. A ou B = conforme. L'usine reçoit le mélange de ses captages.
+- **Qualité** : cinq polluants, comparés aux limites françaises au robinet : nitrates 50 mg/L, pesticides 0,5 µg/L, PFAS 0,1 µg/L, turbidité 1 NFU, bactéries 0. À l'écran, chacun a un nom simple (engrais, pesticides, produits chimiques, boue, microbes) et un visage : vert sous la limite, orange un peu trop, rouge beaucoup trop. Les chiffres se déplient. Chaque usine montre l'eau qui entre et l'eau qui sort. La lettre, de A à E, est celle du plus mauvais. A ou B = conforme. L'usine reçoit le mélange de ses captages.
 - **Écologie des captages** : cultures, industrie et villes voisines font monter les polluants chaque année. Quatre actions, sans chantier : périmètre de protection, contrats agricoles, haies et zones humides, station d'alerte.
 - **Été** : quatre mois de pointe, moins d'eau en rivière.
 - **Réservoirs** : autonomie = volume / consommation des communes desservies, en heures. Une commune répartit sa consommation entre les réservoirs de son réseau, selon leur volume et leur distance. Sous 8 h, l'heure de pointe exige jusqu'à 35 % de débit en plus.
